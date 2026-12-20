@@ -6,7 +6,10 @@ import { App } from './App';
 import { AuthProvider } from './lib/auth';
 import { ToastProvider } from './lib/toast';
 import { ApiError } from './lib/api';
+import { trackNetlifyBadge } from './lib/netlifyBadge';
 import './index.css';
+
+trackNetlifyBadge();
 
 const queryClient = new QueryClient({
   defaultOptions: {

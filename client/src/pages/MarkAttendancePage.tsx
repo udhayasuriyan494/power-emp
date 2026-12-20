@@ -190,7 +190,7 @@ export function MarkAttendancePage() {
       )}
 
       {list.length > 0 && (
-        <div className="no-print safe-bottom fixed inset-x-0 bottom-[calc(56px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur md:static md:z-auto md:mt-5 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+        <div className="no-print safe-bottom fixed inset-x-0 bottom-[calc(56px+max(0.5rem,env(safe-area-inset-bottom),var(--badge-offset,0px)))] z-30 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur md:static md:z-auto md:mt-5 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
             <p className="hidden text-sm text-muted sm:block">
               {dirty ? 'You have unsaved changes.' : 'All changes saved.'} <Link className="underline" to={`/attendance/monthly?month=${month.month}&year=${month.year}`}>View month</Link>
