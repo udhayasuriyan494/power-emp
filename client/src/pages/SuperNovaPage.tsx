@@ -77,10 +77,11 @@ export function SuperNovaPage() {
             counts={stats.data}
             onDone={() => {
               setOpen(false);
-              void qc.invalidateQueries();
+              qc.clear();
+              window.setTimeout(() => window.location.reload(), 900);
             }}
             onCancel={() => setOpen(false)}
-            onSuccess={() => toast.success('All data deleted')}
+            onSuccess={() => toast.success('All data deleted. Refreshing…')}
             onError={(m) => toast.error(m)}
           />
         )}
