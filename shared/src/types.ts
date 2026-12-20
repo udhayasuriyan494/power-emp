@@ -1,0 +1,160 @@
+import type {
+  AttendanceStatus,
+  EmployeeStatus,
+  PaymentMode,
+  PayrollStatus,
+  Role,
+} from './constants';
+
+/** API response shapes shared by client and server. All money is in paise, dates are YYYY-MM-DD. */
+
+export interface ApiErrorBody {
+  error: string;
+  details?: unknown;
+}
+
+export interface SessionUser {
+  id: number;
+  email: string;
+  name: string;
+  role: Role;
+  employeeId: number | null;
+}
+
+export interface EmployeeDto {
+  id: number;
+  empCode: string;
+  name: string;
+  phone: string;
+  designation: string;
+  joinDate: string;
+  dailyRatePaise: number;
+  status: EmployeeStatus;
+  hasLogin?: boolean;
+}
+
+export interface EmployeeRef {
+  id: number;
+  empCode: string;
+  name: string;
+}
+
+export interface AttendanceRecordDto {
+  employeeId: number;
+  date: string;
+  status: AttendanceStatus;
+}
+
+export interface DayAttendanceResponse {
+  date: string;
+  records: AttendanceRecordDto[];
+  lockedEmployeeIds: number[];
+}
+
+export interface MonthAttendanceResponse {
+  month: number;
+  year: number;
+  daysInMonth: number;
+  records: AttendanceRecordDto[];
+  lockedEmployeeIds: number[];
+}
+
+export interface AdvanceDto {
+  id: number;
+  employeeId: number;
+  employee: EmployeeRef;
+  amountPaise: number;
+  paidOn: string;
+  mode: PaymentMode;
+  note: string | null;
+  createdBy: string;
+  locked: boolean;
+}
+
+export interface AdvanceListResponse {
+  items: AdvanceDto[];
+  totalPaise: number;
+}
+
+export interface LedgerEntry extends AdvanceDto {
+  runningTotalPaise: number;
+}
+
+export interface LedgerResponse {
+  employee: EmployeeRef;
+  entries: LedgerEntry[];
+  totalPaise: number;
+}
+
+export interface PayrollDto {
+  id: number;
+  employeeId: number;
+  employee: EmployeeRef;
+  month: number;
+  year: number;
+  presentCount: number;
+  halfDayCount: number;
+  absentCount: number;
+  presentDays: number;
+  dailyRateSnapshotPaise: number;
+  grossPaise: number;
+  advanceTotalPaise: number;
+  carryForwardPaise: number;
+  netPaise: number;
+  payablePaise: number;
+  status: PayrollStatus;
+  generatedAt: string;
+  lockedAt: string | null;
+  paidAt: string | null;
+}
+
+export type MonthPayrollStatus = 'NOT_GENERATED' | PayrollStatus | 'MIXED';
+
+export interface PayrollTotals {
+  presentDays: number;
+  grossPaise: number;
+  advanceTotalPaise: number;
+  carryForwardPaise: number;
+  netPaise: number;
+  payablePaise: number;
+}
+
+export interface PayrollListResponse {
+  month: number;
+  year: number;
+  status: MonthPayrollStatus;
+  items: PayrollDto[];
+  totals: PayrollTotals;
+}
+
+export interface PayslipResponse {
+  company: string;
+  payroll: PayrollDto;
+  employee: EmployeeDto;
+  advances: Array<{ id: number; paidOn: string; amountPaise: number; mode: PaymentMode; note: string | null }>;
+}
+
+export interface AdminDashboard {
+  role: 'ADMIN';
+  today: string;
+  month: number;
+  year: number;
+  activeEmployees: number;
+  presentToday: number;
+  attendanceMarkedToday: number;
+  advancesThisMonthPaise: number;
+  payrollStatus: MonthPayrollStatus;
+}
+
+export interface EmployeeDashboard {
+  role: 'EMPLOYEE';
+  today: string;
+  month: number;
+  year: number;
+  employee: EmployeeRef | null;
+  presentDaysThisMonth: number;
+  advancesThisMonthPaise: number;
+  latestPayslip: { id: number; month: number; year: number; payablePaise: number; status: PayrollStatus } | null;
+}
+
+export type DashboardResponse = AdminDashboard | EmployeeDashboard;

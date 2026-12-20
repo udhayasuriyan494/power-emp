@@ -1,0 +1,57 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import rateLimit from 'express-rate-limit';
+import { loginSchema, type SessionUser } from '@ems/shared';
+import { prisma } from '../db';
+import { config } from '../config';
+import { unauthorized } from '../errors';
+import { asyncHandler, parse } from '../middleware/common';
+import { AUTH_COOKIE, cookieOptions, requireAuth, signToken } from '../middleware/auth';
+
+export const authRouter = Router();
+
+// Compared against when the user does not exist so response time does not reveal valid emails.
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => config.isTest,
+  keyGenerator: (req) => req.ip || String(req.headers['x-nf-client-connection-ip'] ?? 'unknown'),
+  message: { error: 'Too many login attempts, please try again later' },
+});
+
+authRouter.post(
+  '/login',
+  loginLimiter,
+  asyncHandler(async (req, res) => {
+    const { email, password } = parse(loginSchema, req.body);
+    const user = await prisma.user.findUnique({ where: { email } });
+    const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+    if (!user || !ok) throw unauthorized('Invalid email or password');
+
+    res.cookie(AUTH_COOKIE, signToken(user.id), {
+      ...cookieOptions(),
+      maxAge: 8 * 60 * 60 * 1000,
+    });
+    const body: SessionUser = {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role as SessionUser['role'],
+      employeeId: user.employeeId,
+    };
+    res.json({ user: body });
+  }),
+);
+
+authRouter.post('/logout', (_req, res) => {
+  res.clearCookie(AUTH_COOKIE, cookieOptions());
+  res.json({ ok: true });
+});
+
+authRouter.get('/me', requireAuth, (req, res) => {
+  res.json({ user: req.user });
+});

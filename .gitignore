@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+*.db
+*.db-journal
+server/prisma/*.db
+server/prisma/schema.postgres.prisma
+.netlify/
+coverage/
+*.log
+.DS_Store
+.neon
+.env.local

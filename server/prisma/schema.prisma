@@ -1,0 +1,104 @@
+// SQLite is used by default. To switch to PostgreSQL:
+//   1. change `provider` to "postgresql"
+//   2. point DATABASE_URL at your Postgres instance
+//   3. re-create migrations (delete prisma/migrations, run `npm run db:migrate`)
+// Money is stored as integer paise, dates as YYYY-MM-DD strings, and enum-like
+// columns as strings (validated by Zod) so the schema is portable across providers.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int        @id @default(autoincrement())
+  email        String     @unique
+  passwordHash String
+  name         String
+  role         String // ADMIN | EMPLOYEE
+  employeeId   Int?       @unique
+  employee     Employee?  @relation(fields: [employeeId], references: [id])
+  createdAt    DateTime   @default(now())
+  advances     Advance[]
+  attendance   Attendance[]
+}
+
+model Employee {
+  id             Int          @id @default(autoincrement())
+  empCode        String       @unique
+  name           String
+  phone          String
+  designation    String
+  joinDate       String
+  dailyRatePaise Int
+  status         String       @default("ACTIVE") // ACTIVE | INACTIVE
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  user           User?
+  attendance     Attendance[]
+  advances       Advance[]
+  payrolls       Payroll[]
+
+  @@index([status])
+}
+
+model Attendance {
+  id         Int      @id @default(autoincrement())
+  employeeId Int
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  date       String // YYYY-MM-DD
+  status     String // PRESENT | HALF_DAY | ABSENT
+  markedById Int?
+  markedBy   User?    @relation(fields: [markedById], references: [id])
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([date])
+}
+
+model Advance {
+  id          Int      @id @default(autoincrement())
+  employeeId  Int
+  employee    Employee @relation(fields: [employeeId], references: [id])
+  amountPaise Int
+  paidOn      String // YYYY-MM-DD
+  mode        String // CASH | UPI | BANK
+  note        String?
+  createdById Int
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([employeeId, paidOn])
+  @@index([paidOn])
+}
+
+model Payroll {
+  id                     Int       @id @default(autoincrement())
+  employeeId             Int
+  employee               Employee  @relation(fields: [employeeId], references: [id])
+  month                  Int
+  year                   Int
+  presentCount           Int
+  halfDayCount           Int
+  absentCount            Int
+  presentDays            Float
+  dailyRateSnapshotPaise Int
+  grossPaise             Int
+  advanceTotalPaise      Int
+  carryForwardPaise      Int
+  netPaise               Int
+  payablePaise           Int
+  status                 String    @default("DRAFT") // DRAFT | LOCKED | PAID
+  generatedAt            DateTime  @default(now())
+  lockedAt               DateTime?
+  paidAt                 DateTime?
+
+  @@unique([employeeId, year, month])
+  @@index([year, month])
+}

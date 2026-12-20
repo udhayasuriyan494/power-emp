@@ -1,0 +1,68 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { SessionUser } from '@ems/shared';
+import { ApiError, api, onUnauthorized } from './api';
+
+interface AuthState {
+  user: SessionUser | null;
+  loading: boolean;
+  isAdmin: boolean;
+  login: (email: string, password: string) => Promise<SessionUser>;
+  logout: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ['me'],
+    queryFn: async () => {
+      try {
+        return (await api.get<{ user: SessionUser }>('/auth/me')).user;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) return null;
+        throw e;
+      }
+    },
+    staleTime: Infinity,
+    retry: false,
+  });
+
+  useEffect(
+    () =>
+      onUnauthorized(() => {
+        qc.setQueryData(['me'], null);
+        qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
+      }),
+    [qc],
+  );
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const { user } = await api.post<{ user: SessionUser }>('/auth/login', { email, password });
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
+      qc.setQueryData(['me'], user);
+      return user;
+    },
+    [qc],
+  );
+
+  const logout = useCallback(async () => {
+    await api.post('/auth/logout').catch(() => undefined);
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
+    qc.setQueryData(['me'], null);
+  }, [qc]);
+
+  const value = useMemo<AuthState>(
+    () => ({ user: data ?? null, loading: isLoading, isAdmin: data?.role === 'ADMIN', login, logout }),
+    [data, isLoading, login, logout],
+  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
+}

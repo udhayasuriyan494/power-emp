@@ -1,0 +1,26 @@
+export const ROLES = ['ADMIN', 'EMPLOYEE'] as const;
+export type Role = (typeof ROLES)[number];
+
+export const EMPLOYEE_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
+export type EmployeeStatus = (typeof EMPLOYEE_STATUSES)[number];
+
+export const ATTENDANCE_STATUSES = ['PRESENT', 'HALF_DAY', 'ABSENT'] as const;
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+
+/** Day weight in half-day units (PRESENT = 2 units = 1 day). Integers avoid float drift. */
+export const ATTENDANCE_UNITS: Record<AttendanceStatus, number> = {
+  PRESENT: 2,
+  HALF_DAY: 1,
+  ABSENT: 0,
+};
+
+export const PAYMENT_MODES = ['CASH', 'UPI', 'BANK'] as const;
+export type PaymentMode = (typeof PAYMENT_MODES)[number];
+
+export const PAYROLL_STATUSES = ['DRAFT', 'LOCKED', 'PAID'] as const;
+export type PayrollStatus = (typeof PAYROLL_STATUSES)[number];
+
+/** Locked and paid payrolls freeze attendance and advances. */
+export const FROZEN_PAYROLL_STATUSES: readonly PayrollStatus[] = ['LOCKED', 'PAID'];
+
+export const APP_TIMEZONE = 'Asia/Kolkata';

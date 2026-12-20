@@ -1,2 +1,150 @@
-# power-emp
-Employee Management App
+# Ledger — Employee Management System
+
+Employees, daily attendance, advances and monthly payroll in one installable, mobile-first web app.
+
+| Layer | Stack |
+|---|---|
+| Client | React 18 · Vite · TypeScript · Tailwind CSS · React Router · TanStack Query |
+| Server | Node.js · Express · TypeScript |
+| Database | SQLite via Prisma (switch to PostgreSQL by changing one line — see below) |
+| Auth | JWT in an `httpOnly` cookie · bcrypt |
+| Validation | Zod schemas in `/shared`, used by both client and server |
+| Tests | Vitest + supertest (unit + API) |
+
+```
+/client   React app (also an installable PWA)
+/server   Express API, Prisma schema, migrations, seed, tests
+/shared   Zod schemas, constants, money/date helpers, API types
+```
+
+## Requirements
+
+- Node.js **16.13 or newer** (works on 18 / 20 / 22 too) and npm 8+
+
+## Setup
+
+```bash
+npm install                      # installs all three workspaces
+cp server/.env.example server/.env   # Windows: copy server\.env.example server\.env
+npm run db:migrate               # creates server/prisma/dev.db and applies migrations
+npm run db:seed                  # admin user + 5 employees, 2 months of attendance, a few advances
+npm run dev                      # API on :3001, client on :5173
+```
+
+Open <http://localhost:5173> and sign in.
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@company.com` | `Admin@123` |
+| Employee (demo) | `ravi@company.com` | `Employee@123` |
+
+> Change `JWT_SECRET` in `server/.env` before deploying. The server refuses to start in production without it.
+
+### Other commands
+
+| Command | What it does |
+|---|---|
+| `npm test` | Runs the backend unit + API tests (uses a throw-away `test.db`) |
+| `npm run typecheck` | Type-checks shared, server and client |
+| `npm run build` | Production build of the client into `client/dist` |
+| `npm start` | Starts the API; if `client/dist` exists it also serves the app (single process, port 3001) |
+| `npm run db:reset` | Drops, re-migrates and re-seeds the dev database |
+
+## Use it on your phone (mobile + install)
+
+1. Run `npm run dev` and find your computer's LAN IP (e.g. `192.168.1.20`).
+2. On a phone on the same Wi-Fi open `http://192.168.1.20:5173`.
+3. The layout switches to a bottom tab bar, stacked cards and bottom-sheet dialogs.
+
+**Installing as an app** requires HTTPS (or `localhost`), so for a real install:
+
+- Deploy behind HTTPS (set `COOKIE_SECURE="true"`), build the client (`npm run build`) and run `npm start`; or tunnel it with a tool such as `ngrok`/`cloudflared`.
+- **Android / Chrome / Edge:** tap the **Install** button in the header (or the browser menu → *Install app*).
+- **iPhone / Safari:** Share → **Add to Home Screen**.
+
+The app ships a web manifest (with Mark Attendance / Add Advance shortcuts), maskable icons and a small service worker that caches only the app shell — API data is never cached.
+
+## Features
+
+- **Employees** — auto codes (`EMP001`…), search, status filter, edit, deactivate/reactivate (never deleted), optional employee login.
+- **Attendance** — pick a date, mark everyone Present / Half day / Absent, *Mark all Present*, bulk upsert. Future dates and locked months are blocked. Monthly grid with colour codes and per-employee totals.
+- **Advances** — add/edit/delete (blocked once that month is locked), filter by employee and date range with a running total, per-employee ledger with a running balance.
+- **Payroll** — generate for any past/current month, regenerate drafts, lock → pay, totals row, printable payslip (browser *Print → Save as PDF*), CSV export.
+- **Dashboard** — active employees, present today, advances this month, payroll status, quick actions.
+- **Roles** — `ADMIN` has full access; `EMPLOYEE` is read-only and sees only their own attendance, advances and finalised (locked/paid) payslips.
+
+### Payroll rules
+
+```
+present_days  = PRESENT + 0.5 × HALF_DAY          (for that month)
+gross         = present_days × daily_rate_snapshot
+advance_total = advances with paid_on inside the month
+carry_forward = deficit (negative net) from the previous month, if any
+net           = gross − advance_total − carry_forward
+payable       = max(net, 0)                       (a negative net is stored and carried forward)
+```
+
+- All money is stored as **integer paise**; display uses `en-IN` grouping (`₹12,34,567.89`). Half a paisa rounds up.
+- The employee's rate at generation time is saved on the payroll row (`dailyRateSnapshotPaise`), so later rate changes never touch past payrolls.
+- `DRAFT` payrolls can be regenerated. `LOCKED` and `PAID` rows are frozen, and freeze that employee's attendance and advances for the month.
+- Carry-forward reads the previous month's row whatever its status — regenerate a later draft month after changing an earlier one.
+- Payroll is generated for all `ACTIVE` employees; a month in the future cannot be generated.
+- The pure calculation lives in [`server/src/lib/payroll.ts`](server/src/lib/payroll.ts) (`calculatePayroll`).
+
+## API
+
+All routes are under `/api`, return JSON, and fail with `{ "error": string, "details"?: … }` (validation errors list `path`/`message`). Every route except `POST /auth/login` needs the session cookie; write routes need `ADMIN`.
+
+| Area | Routes |
+|---|---|
+| Auth | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` |
+| Employees | `GET/POST /employees` · `GET/PUT /employees/:id` · `PATCH /employees/:id/status` · `PUT /employees/:id/account` (create/reset login) |
+| Attendance | `GET /attendance?date=` or `?month=&year=` · `POST /attendance/bulk` |
+| Advances | `GET /advances?employeeId=&from=&to=` · `POST /advances` · `PUT/DELETE /advances/:id` · `GET /advances/ledger/:employeeId` |
+| Payroll | `POST /payroll/generate` · `GET /payroll?month=&year=` · `PATCH /payroll/:id/lock` · `PATCH /payroll/:id/pay` · `GET /payroll/:id/payslip` · `GET /payroll/export?month=&year=` (CSV) |
+| Dashboard | `GET /dashboard` |
+
+## Deploy to Netlify
+
+Netlify has no persistent disk, so in production the API runs as a **Netlify Function** (the same Express app, see [`netlify/functions/api.ts`](netlify/functions/api.ts)) and the data lives in **hosted PostgreSQL**. [`netlify.toml`](netlify.toml) already wires up the build, the `/api/*` → function rewrite, the SPA fallback and cache headers. Because the API is served from the same domain, the `httpOnly` login cookie just works.
+
+**1. Create a PostgreSQL database** (free tiers: [Neon](https://neon.tech), [Supabase](https://supabase.com)). Copy two connection strings:
+
+- *direct* — used once to create the tables, e.g. `postgresql://user:pass@host/db?sslmode=require`
+- *pooled* — used by Netlify, add `&pgbouncer=true&connection_limit=1` (Neon: use the `-pooler` host)
+
+**2. Create the tables and your admin user** (run once, from the repo root, with the *direct* URL):
+
+```powershell
+$env:DATABASE_URL = "postgresql://...direct..."
+$env:SEED_ADMIN_ONLY = "true"            # no demo data
+$env:ADMIN_EMAIL = "you@yourcompany.com"
+$env:ADMIN_PASSWORD = "a-strong-password"
+npm run db:prod:setup
+```
+
+(macOS/Linux: `DATABASE_URL=... SEED_ADMIN_ONLY=true ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run db:prod:setup`.) This derives `server/prisma/schema.postgres.prisma` from the SQLite schema, runs `prisma db push`, seeds the admin, and restores your local SQLite client afterwards.
+
+**3. Deploy.** Push the repo to GitHub and use *Add new site → Import from Git* on Netlify (build settings come from `netlify.toml`), or use the CLI (needs Node 18+): `npx netlify-cli deploy --build --prod`.
+
+**4. Set environment variables** in *Site settings → Environment variables*:
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | the **pooled** PostgreSQL URL |
+| `JWT_SECRET` | a long random string (the function refuses to start without it) |
+| `COMPANY_NAME` | shown on payslips |
+
+Then trigger a redeploy. Cookies are automatically `Secure` on Netlify, and the installable-PWA features work because the site is served over HTTPS.
+
+Notes: the first request after idle can take a second or two (cold start); schema changes later are applied with `npm run db:prod:setup` again (`db push`, no data loss for additive changes).
+
+## Self-hosting with PostgreSQL
+
+Not using Netlify? Point the app at Postgres yourself: in `server/prisma/schema.prisma` change `provider = "sqlite"` to `"postgresql"`, set `DATABASE_URL`, delete `server/prisma/migrations`, then `npm run db:migrate` and `npm run db:seed`. The schema avoids provider-specific features (enums are validated strings, dates are `YYYY-MM-DD` strings, money is `Int` paise), and employee search is made case-insensitive automatically on Postgres.
+
+## Notes
+
+- Dates and "today" use the `Asia/Kolkata` timezone (`APP_TIMEZONE` in `shared/src/constants.ts`).
+- Login is rate-limited; helmet sets security headers; CSV export neutralises spreadsheet formulas.
+- Versions are pinned for Node 16 compatibility (Prisma 4.16, Vite 4, Vitest 0.34). On a newer Node you can upgrade them.

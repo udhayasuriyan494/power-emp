@@ -1,0 +1,55 @@
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { ADMIN, EMP_USER, app, createAdmin, createEmployee, createEmployeeUser, loginAgent, resetDb } from './helpers';
+
+describe('auth API', () => {
+  beforeAll(resetDb);
+  beforeEach(async () => {
+    await resetDb();
+    await createAdmin();
+  });
+
+  it('logs in with valid credentials and sets an httpOnly cookie', async () => {
+    const res = await request(app).post('/api/auth/login').send(ADMIN);
+    expect(res.status).toBe(200);
+    expect(res.body.user).toMatchObject({ email: ADMIN.email, role: 'ADMIN' });
+    expect(res.body.user.passwordHash).toBeUndefined();
+    const cookie = (res.headers['set-cookie'] as unknown as string[])[0];
+    expect(cookie).toMatch(/HttpOnly/i);
+  });
+
+  it('rejects wrong password with consistent error JSON', async () => {
+    const res = await request(app).post('/api/auth/login').send({ ...ADMIN, password: 'nope' });
+    expect(res.status).toBe(401);
+    expect(res.body).toHaveProperty('error');
+  });
+
+  it('validates the login payload', async () => {
+    const res = await request(app).post('/api/auth/login').send({ email: 'bad' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Validation failed');
+    expect(Array.isArray(res.body.details)).toBe(true);
+  });
+
+  it('GET /me requires a session and returns the user when logged in', async () => {
+    expect((await request(app).get('/api/auth/me')).status).toBe(401);
+    const agent = await loginAgent(ADMIN);
+    const res = await agent.get('/api/auth/me');
+    expect(res.status).toBe(200);
+    expect(res.body.user.email).toBe(ADMIN.email);
+  });
+
+  it('logout clears the session', async () => {
+    const agent = await loginAgent(ADMIN);
+    expect((await agent.post('/api/auth/logout')).status).toBe(200);
+    expect((await agent.get('/api/auth/me')).status).toBe(401);
+  });
+
+  it('links employee users to their employee record', async () => {
+    const emp = await createEmployee();
+    await createEmployeeUser(emp.id);
+    const agent = await loginAgent(EMP_USER);
+    const res = await agent.get('/api/auth/me');
+    expect(res.body.user).toMatchObject({ role: 'EMPLOYEE', employeeId: emp.id });
+  });
+});

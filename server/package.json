@@ -1,0 +1,52 @@
+{
+  "name": "@ems/server",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "nodemon --watch src --watch ../shared/src --ext ts --exec \"node -r esbuild-register src/index.ts\"",
+    "start": "node -r esbuild-register src/index.ts",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:reset": "prisma migrate reset --force",
+    "db:pg:generate": "node scripts/prisma-pg.cjs generate",
+    "db:pg:setup": "node scripts/prisma-pg.cjs setup",
+    "db:pg:push": "node scripts/prisma-pg.cjs push",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "prisma": {
+    "seed": "node -r esbuild-register prisma/seed.ts"
+  },
+  "dependencies": {
+    "@ems/shared": "1.0.0",
+    "@prisma/client": "4.16.2",
+    "bcryptjs": "2.4.3",
+    "cookie-parser": "1.4.6",
+    "dotenv": "16.3.1",
+    "express": "4.18.2",
+    "express-rate-limit": "6.11.2",
+    "helmet": "7.1.0",
+    "jsonwebtoken": "9.0.2",
+    "serverless-http": "3.2.0",
+    "zod": "3.22.4"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "2.4.6",
+    "@types/cookie-parser": "1.4.6",
+    "@types/express": "4.17.21",
+    "@types/jsonwebtoken": "9.0.5",
+    "@types/node": "16.18.68",
+    "@types/supertest": "2.0.16",
+    "esbuild": "0.19.11",
+    "esbuild-register": "3.5.0",
+    "nodemon": "3.0.3",
+    "prisma": "4.16.2",
+    "supertest": "6.3.3",
+    "typescript": "5.3.3",
+    "vitest": "0.34.6"
+  }
+}

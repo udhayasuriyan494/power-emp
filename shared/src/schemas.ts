@@ -1,0 +1,112 @@
+import { z } from 'zod';
+import {
+  ATTENDANCE_STATUSES,
+  EMPLOYEE_STATUSES,
+  PAYMENT_MODES,
+} from './constants';
+import { isValidISODate } from './dates';
+
+export const isoDateSchema = z
+  .string({ required_error: 'Date is required' })
+  .refine(isValidISODate, 'Must be a valid date (YYYY-MM-DD)');
+
+const MAX_PAISE = 1_000_000_000; // ₹1 crore
+
+export const paiseSchema = z
+  .number({ invalid_type_error: 'Amount is required', required_error: 'Amount is required' })
+  .int('Amount must be in whole paise')
+  .positive('Amount must be greater than 0')
+  .max(MAX_PAISE, 'Amount is too large');
+
+export const idSchema = z.coerce.number().int().positive();
+
+export const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email'),
+  password: z.string().min(1, 'Password is required').max(200),
+});
+export type LoginInput = z.infer<typeof loginSchema>;
+
+const phoneSchema = z
+  .string()
+  .trim()
+  .regex(/^[0-9+\-\s()]{7,20}$/, 'Enter a valid phone number');
+
+export const employeeInputSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
+  phone: phoneSchema,
+  designation: z.string().trim().min(1, 'Designation is required').max(100),
+  joinDate: isoDateSchema,
+  dailyRatePaise: paiseSchema,
+});
+export type EmployeeInput = z.infer<typeof employeeInputSchema>;
+
+export const employeeCreateSchema = employeeInputSchema.extend({
+  status: z.enum(EMPLOYEE_STATUSES).default('ACTIVE'),
+});
+export type EmployeeCreateInput = z.input<typeof employeeCreateSchema>;
+
+export const employeeStatusSchema = z.object({ status: z.enum(EMPLOYEE_STATUSES) });
+
+export const employeeListQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(EMPLOYEE_STATUSES).optional(),
+});
+
+export const employeeAccountSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email'),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(100),
+});
+export type EmployeeAccountInput = z.infer<typeof employeeAccountSchema>;
+
+export const attendanceStatusSchema = z.enum(ATTENDANCE_STATUSES);
+
+export const attendanceQuerySchema = z
+  .object({
+    date: isoDateSchema.optional(),
+    month: z.coerce.number().int().min(1).max(12).optional(),
+    year: z.coerce.number().int().min(2000).max(2100).optional(),
+    employeeId: idSchema.optional(),
+  })
+  .refine((q) => q.date || (q.month && q.year), {
+    message: 'Provide either date or both month and year',
+  });
+
+export const attendanceBulkSchema = z.object({
+  date: isoDateSchema,
+  entries: z
+    .array(z.object({ employeeId: z.number().int().positive(), status: attendanceStatusSchema }))
+    .min(1, 'At least one entry is required')
+    .max(2000),
+});
+export type AttendanceBulkInput = z.infer<typeof attendanceBulkSchema>;
+
+export const advanceInputSchema = z.object({
+  employeeId: z.number({ required_error: 'Employee is required', invalid_type_error: 'Employee is required' }).int().positive(),
+  amountPaise: paiseSchema,
+  paidOn: isoDateSchema,
+  mode: z.enum(PAYMENT_MODES),
+  note: z
+    .string()
+    .trim()
+    .max(500)
+    .nullish()
+    .transform((v) => (v ? v : null)),
+});
+export type AdvanceInput = z.input<typeof advanceInputSchema>;
+
+export const advanceListQuerySchema = z.object({
+  employeeId: idSchema.optional(),
+  from: isoDateSchema.optional(),
+  to: isoDateSchema.optional(),
+});
+
+export const monthYearSchema = z.object({
+  month: z.coerce.number().int().min(1).max(12),
+  year: z.coerce.number().int().min(2000).max(2100),
+});
+
+export const payrollGenerateSchema = z.object({
+  month: z.number().int().min(1).max(12),
+  year: z.number().int().min(2000).max(2100),
+});
+export type PayrollGenerateInput = z.infer<typeof payrollGenerateSchema>;
