@@ -16,6 +16,10 @@ const ADMIN_EMAIL = (process.env.ADMIN_EMAIL ?? 'admin@company.com').toLowerCase
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'Admin@123';
 // Set SEED_ADMIN_ONLY=true for a real deployment: creates just the admin, no demo data
 const ADMIN_ONLY = process.env.SEED_ADMIN_ONLY === 'true';
+// SuperNova (top role). Real deployments must pass SUPERNOVA_EMAIL / SUPERNOVA_PASSWORD;
+// the demo login below is only created for local development seeds.
+const SUPERNOVA_EMAIL = (process.env.SUPERNOVA_EMAIL ?? (ADMIN_ONLY ? '' : 'supernova@company.com')).toLowerCase();
+const SUPERNOVA_PASSWORD = process.env.SUPERNOVA_PASSWORD ?? (ADMIN_ONLY ? '' : 'SuperNova@123');
 const DEMO_EMPLOYEE_EMAIL = 'ravi@company.com';
 const DEMO_EMPLOYEE_PASSWORD = 'Employee@123';
 
@@ -46,6 +50,16 @@ async function main() {
     },
   });
   console.log(`Admin ready: ${ADMIN_EMAIL}${process.env.ADMIN_PASSWORD ? '' : ` / ${ADMIN_PASSWORD}`}`);
+
+  if (SUPERNOVA_EMAIL && SUPERNOVA_PASSWORD) {
+    const passwordHash = await bcrypt.hash(SUPERNOVA_PASSWORD, 10);
+    await prisma.user.upsert({
+      where: { email: SUPERNOVA_EMAIL },
+      update: { role: 'SUPERNOVA', passwordHash },
+      create: { email: SUPERNOVA_EMAIL, name: 'SuperNova', role: 'SUPERNOVA', passwordHash },
+    });
+    console.log(`SuperNova ready: ${SUPERNOVA_EMAIL}${process.env.SUPERNOVA_PASSWORD ? '' : ` / ${SUPERNOVA_PASSWORD}`}`);
+  }
 
   if (ADMIN_ONLY) {
     console.log('SEED_ADMIN_ONLY set, skipping sample data.');

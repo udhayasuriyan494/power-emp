@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { monthOf, monthRange, todayISO, type AdminDashboard, type DashboardResponse, type EmployeeDashboard, type MonthPayrollStatus } from '@ems/shared';
+import { isAdminRole, monthOf, monthRange, todayISO, type AdminDashboard, type DashboardResponse, type EmployeeDashboard, type MonthPayrollStatus } from '@ems/shared';
 import { prisma } from '../db';
 import { asyncHandler } from '../middleware/common';
 import { requireAuth } from '../middleware/auth';
@@ -21,7 +21,7 @@ dashboardRouter.get(
     const { from, to } = monthRange(year, month);
     const user = req.user!;
 
-    if (user.role === 'ADMIN') {
+    if (isAdminRole(user.role)) {
       const [activeEmployees, todays, advances, payrolls] = await Promise.all([
         prisma.employee.count({ where: { status: 'ACTIVE' } }),
         prisma.attendance.findMany({ where: { date: today, employee: { status: 'ACTIVE' } }, select: { status: true } }),

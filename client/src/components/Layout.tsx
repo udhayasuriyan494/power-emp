@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { Banknote, CalendarCheck, LayoutDashboard, LogOut, Receipt, Users, type LucideIcon } from 'lucide-react';
+import { Banknote, CalendarCheck, LayoutDashboard, LogOut, Receipt, Sparkles, Users, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { Avatar } from './ui';
 import { InstallButton } from './InstallButton';
@@ -26,6 +26,8 @@ const EMPLOYEE_NAV: NavItem[] = [
   { to: '/payroll', label: 'Payslips', icon: Receipt },
 ];
 
+const SUPERNOVA_ITEM: NavItem = { to: '/supernova', label: 'SuperNova', icon: Sparkles };
+
 function Brand() {
   return (
     <div className="flex items-center gap-2.5">
@@ -36,8 +38,11 @@ function Brand() {
 }
 
 export function Layout() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, isSuperNova, logout } = useAuth();
   const nav = isAdmin ? ADMIN_NAV : EMPLOYEE_NAV;
+  // Desktop sidebar has room for the extra SuperNova entry; on phones it lives in the top bar
+  const sidebarNav = isSuperNova ? [...nav, SUPERNOVA_ITEM] : nav;
+  const roleLabel = isSuperNova ? 'SuperNova' : isAdmin ? 'Administrator' : 'Employee';
 
   return (
     <div className="min-h-[100dvh] md:grid md:grid-cols-[16rem_1fr] print:block">
@@ -54,7 +59,7 @@ export function Layout() {
           <Brand />
         </div>
         <nav className="mt-8 flex flex-1 flex-col gap-1" aria-label="Main">
-          {nav.map(({ to, label, icon: Icon, end }) => (
+          {sidebarNav.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -76,7 +81,7 @@ export function Layout() {
             <Avatar name={user?.name ?? '?'} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{user?.name}</p>
-              <p className="truncate text-xs text-muted">{isAdmin ? 'Administrator' : 'Employee'}</p>
+              <p className="truncate text-xs text-muted">{roleLabel}</p>
             </div>
             <button className="btn btn-ghost min-h-0 p-2" onClick={() => void logout()} aria-label="Sign out" title="Sign out">
               <LogOut className="h-4 w-4" />
@@ -91,6 +96,15 @@ export function Layout() {
           <Brand />
           <div className="flex items-center gap-1">
             <InstallButton label="Install" />
+            {isSuperNova && (
+              <NavLink
+                to="/supernova"
+                aria-label="SuperNova data control"
+                className={({ isActive }) => `btn btn-ghost min-h-[40px] p-2 ${isActive ? 'bg-brand-soft text-brand-strong' : ''}`}
+              >
+                <Sparkles className="h-5 w-5" />
+              </NavLink>
+            )}
             <button className="btn btn-ghost min-h-[40px] p-2" onClick={() => void logout()} aria-label="Sign out">
               <LogOut className="h-5 w-5" />
             </button>

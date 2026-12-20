@@ -2,11 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, type ReactN
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SessionUser } from '@ems/shared';
 import { ApiError, api, onUnauthorized } from './api';
+import { isAdminRole } from '@ems/shared';
 
 interface AuthState {
   user: SessionUser | null;
   loading: boolean;
   isAdmin: boolean;
+  isSuperNova: boolean;
   login: (email: string, password: string) => Promise<SessionUser>;
   logout: () => Promise<void>;
 }
@@ -55,7 +57,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [qc]);
 
   const value = useMemo<AuthState>(
-    () => ({ user: data ?? null, loading: isLoading, isAdmin: data?.role === 'ADMIN', login, logout }),
+    () => ({
+      user: data ?? null,
+      loading: isLoading,
+      isAdmin: data ? isAdminRole(data.role) : false,
+      isSuperNova: data?.role === 'SUPERNOVA',
+      login,
+      logout,
+    }),
     [data, isLoading, login, logout],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

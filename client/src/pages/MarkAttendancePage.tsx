@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Lock, Save } from 'lucide-react';
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Lock, Save, Trash2 } from 'lucide-react';
 import {
   monthOf,
   todayISO,
@@ -10,9 +10,10 @@ import {
   type EmployeeDto,
 } from '@ems/shared';
 import { ApiError, api } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { formatDate } from '../lib/format';
 import { useToast } from '../lib/toast';
-import { Avatar, EmptyState, ErrorState, LoadingRows, PageHeader, Spinner } from '../components/ui';
+import { Avatar, ConfirmDialog, EmptyState, ErrorState, LoadingRows, PageHeader, Spinner } from '../components/ui';
 import { AttendanceTabs } from './MonthlyAttendancePage';
 
 function shiftDate(iso: string, days: number) {
@@ -28,11 +29,13 @@ const OPTIONS: Array<{ value: AttendanceStatus; label: string; short: string; ac
 
 export function MarkAttendancePage() {
   const toast = useToast();
+  const { isSuperNova } = useAuth();
   const qc = useQueryClient();
   const today = todayISO();
   const [date, setDate] = useState(today);
   const [marks, setMarks] = useState<Record<number, AttendanceStatus | undefined>>({});
   const [dirty, setDirty] = useState(false);
+  const [clearing, setClearing] = useState<EmployeeDto | null>(null);
 
   const employees = useQuery({
     queryKey: ['employees', { status: 'ACTIVE' }],
@@ -51,6 +54,21 @@ export function MarkAttendancePage() {
   }, [day.data]);
 
   const locked = useMemo(() => new Set(day.data?.lockedEmployeeIds ?? []), [day.data]);
+  const saved = useMemo(() => new Set(day.data?.records.map((r) => r.employeeId) ?? []), [day.data]);
+
+  const clear = useMutation({
+    mutationFn: (e: EmployeeDto) => api.delete(`/attendance/${e.id}/${date}`),
+    onSuccess: (_d, e) => {
+      toast.success(`Attendance record for ${e.name} deleted`);
+      void qc.invalidateQueries({ queryKey: ['attendance'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard'] });
+      setClearing(null);
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : 'Could not delete record');
+      setClearing(null);
+    },
+  });
   const list = employees.data?.items ?? [];
   const editable = list.filter((e) => !locked.has(e.id));
 
@@ -163,7 +181,8 @@ export function MarkAttendancePage() {
                     </span>
                   )}
                 </div>
-                <div role="radiogroup" aria-label={`Attendance for ${e.name}`} className="grid grid-cols-3 gap-1.5 sm:w-[19rem]">
+                <div className="flex items-center gap-2">
+                <div role="radiogroup" aria-label={`Attendance for ${e.name}`} className="grid flex-1 grid-cols-3 gap-1.5 sm:w-[19rem] sm:flex-none">
                   {OPTIONS.map((o) => {
                     const selected = marks[e.id] === o.value;
                     return (
@@ -183,6 +202,19 @@ export function MarkAttendancePage() {
                     );
                   })}
                 </div>
+                {isSuperNova && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost min-h-[44px] shrink-0 px-3 text-absent disabled:opacity-30"
+                    disabled={!saved.has(e.id)}
+                    onClick={() => setClearing(e)}
+                    aria-label={`Delete saved attendance for ${e.name}`}
+                    title="Delete saved record"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                  </button>
+                )}
+                </div>
               </li>
             );
           })}
@@ -201,6 +233,22 @@ export function MarkAttendancePage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={clearing !== null}
+        title="Delete this attendance record?"
+        message={
+          <>
+            The saved attendance for <strong className="text-ink">{clearing?.name}</strong> on {formatDate(date)} will be permanently removed,
+            even if that month’s payroll is locked.
+          </>
+        }
+        confirmLabel="Delete record"
+        danger
+        busy={clear.isPending}
+        onConfirm={() => clearing && clear.mutate(clearing)}
+        onClose={() => setClearing(null)}
+      />
     </>
   );
 }

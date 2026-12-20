@@ -62,4 +62,6 @@ export const requireRole =
     next();
   };
 
-export const adminOnly = requireRole('ADMIN');
+export const adminOnly = requireRole('ADMIN', 'SUPERNOVA');
+/** Permanent deletion and data wiping are reserved for SuperNova. */
+export const superOnly = requireRole('SUPERNOVA');

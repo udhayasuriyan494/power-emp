@@ -1,5 +1,11 @@
-export const ROLES = ['ADMIN', 'EMPLOYEE'] as const;
+export const ROLES = ['SUPERNOVA', 'ADMIN', 'EMPLOYEE'] as const;
 export type Role = (typeof ROLES)[number];
+
+/** SuperNova is the top role: everything an Admin can do, plus permanent deletion of any record. */
+export const isAdminRole = (role: Role): boolean => role === 'ADMIN' || role === 'SUPERNOVA';
+
+/** Phrase a SuperNova must type to wipe all business data. */
+export const WIPE_CONFIRMATION = 'DELETE ALL DATA';
 
 export const EMPLOYEE_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
 export type EmployeeStatus = (typeof EMPLOYEE_STATUSES)[number];

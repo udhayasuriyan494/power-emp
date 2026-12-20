@@ -4,6 +4,7 @@ import {
   advanceInputSchema,
   advanceListQuerySchema,
   idSchema,
+  isAdminRole,
   monthOf,
   type AdvanceListResponse,
   type LedgerResponse,
@@ -43,7 +44,7 @@ advancesRouter.get(
   asyncHandler(async (req, res) => {
     const q = parse(advanceListQuerySchema, req.query);
     if (q.from && q.to && q.from > q.to) throw badRequest('"from" must not be after "to"');
-    const isAdmin = req.user!.role === 'ADMIN';
+    const isAdmin = isAdminRole(req.user!.role);
     const employeeId = isAdmin ? q.employeeId : (req.user!.employeeId ?? -1);
 
     const where: Prisma.AdvanceWhereInput = {
@@ -64,7 +65,7 @@ advancesRouter.get(
   '/ledger/:employeeId',
   asyncHandler(async (req, res) => {
     const employeeId = parse(idSchema, req.params.employeeId);
-    if (req.user!.role !== 'ADMIN' && req.user!.employeeId !== employeeId) throw forbidden();
+    if (!isAdminRole(req.user!.role) && req.user!.employeeId !== employeeId) throw forbidden();
     const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
     if (!employee) throw notFound('Employee not found');
 
@@ -132,7 +133,10 @@ advancesRouter.delete(
     const id = parse(idSchema, req.params.id);
     const existing = await prisma.advance.findUnique({ where: { id } });
     if (!existing) throw notFound('Advance not found');
-    if (await isMonthFrozenFor(existing.employeeId, existing.paidOn)) throw conflict(LOCKED_MESSAGE);
+    // SuperNova may remove advances even from locked/paid months
+    if (req.user!.role !== 'SUPERNOVA' && (await isMonthFrozenFor(existing.employeeId, existing.paidOn))) {
+      throw conflict(LOCKED_MESSAGE);
+    }
     await prisma.advance.delete({ where: { id } });
     res.json({ ok: true });
   }),

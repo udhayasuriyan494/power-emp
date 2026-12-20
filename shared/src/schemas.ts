@@ -3,8 +3,9 @@ import {
   ATTENDANCE_STATUSES,
   EMPLOYEE_STATUSES,
   PAYMENT_MODES,
+  WIPE_CONFIRMATION,
 } from './constants';
-import { isValidISODate } from './dates';
+import { isValidISODate, todayISO } from './dates';
 
 export const isoDateSchema = z
   .string({ required_error: 'Date is required' })
@@ -83,7 +84,7 @@ export type AttendanceBulkInput = z.infer<typeof attendanceBulkSchema>;
 export const advanceInputSchema = z.object({
   employeeId: z.number({ required_error: 'Employee is required', invalid_type_error: 'Employee is required' }).int().positive(),
   amountPaise: paiseSchema,
-  paidOn: isoDateSchema,
+  paidOn: isoDateSchema.refine((d) => d <= todayISO(), 'Advance date cannot be in the future'),
   mode: z.enum(PAYMENT_MODES),
   note: z
     .string()
@@ -110,3 +111,9 @@ export const payrollGenerateSchema = z.object({
   year: z.number().int().min(2000).max(2100),
 });
 export type PayrollGenerateInput = z.infer<typeof payrollGenerateSchema>;
+
+export const wipeDataSchema = z.object({
+  confirm: z.literal(WIPE_CONFIRMATION, {
+    errorMap: () => ({ message: `Type ${WIPE_CONFIRMATION} to confirm` }),
+  }),
+});

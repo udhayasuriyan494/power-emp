@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
+import { todayISO } from '@ems/shared';
+import { addDays } from './dates';
 import { EMP_USER, ADMIN, createAdmin, createEmployee, createEmployeeUser, loginAgent, resetDb } from './helpers';
 
 const base = (employeeId: number, over: Record<string, unknown> = {}) => ({
@@ -52,6 +54,22 @@ describe('advances API', () => {
     expect((await agent.post('/api/advances').send(base(9999))).status).toBe(400);
     const inactive = await createEmployee({ status: 'INACTIVE' });
     expect((await agent.post('/api/advances').send(base(inactive.id))).status).toBe(400);
+  });
+
+  it('rejects advances dated in the future (create and edit)', async () => {
+    const agent = await loginAgent(ADMIN);
+    const e = await createEmployee();
+    const today = todayISO();
+    const tomorrow = addDays(today, 1);
+
+    const create = await agent.post('/api/advances').send(base(e.id, { paidOn: tomorrow }));
+    expect(create.status).toBe(400);
+    expect(create.body.details).toEqual([{ path: 'paidOn', message: 'Advance date cannot be in the future' }]);
+
+    const ok = await agent.post('/api/advances').send(base(e.id, { paidOn: today }));
+    expect(ok.status).toBe(201);
+    const edit = await agent.put(`/api/advances/${ok.body.advance.id}`).send(base(e.id, { paidOn: tomorrow }));
+    expect(edit.status).toBe(400);
   });
 
   it('filters by employee and date range and returns the total', async () => {

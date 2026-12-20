@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   compareMonth,
   idSchema,
+  isAdminRole,
   monthOf,
   monthRange,
   monthYearSchema,
@@ -20,7 +21,7 @@ import { prisma } from '../db';
 import { config } from '../config';
 import { badRequest, conflict, forbidden, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { adminOnly, requireAuth } from '../middleware/auth';
+import { adminOnly, requireAuth, superOnly } from '../middleware/auth';
 import { calculatePayroll, carryForwardFrom } from '../lib/payroll';
 import { toEmployeeDto, toPayrollDto } from '../lib/serialize';
 
@@ -50,7 +51,7 @@ function totals(items: PayrollDto[]): PayrollListResponse['totals'] {
 
 /** Employees only ever see their own finalised (LOCKED/PAID) payslips. */
 function visibilityWhere(user: SessionUser) {
-  if (user.role === 'ADMIN') return {};
+  if (isAdminRole(user.role)) return {};
   return { employeeId: user.employeeId ?? -1, status: { in: ['LOCKED', 'PAID'] } };
 }
 
@@ -227,6 +228,29 @@ payrollRouter.patch(
   }),
 );
 
+// SuperNova only: permanently remove a whole month's payroll (any status). Declared before /:id.
+payrollRouter.delete(
+  '/month',
+  superOnly,
+  asyncHandler(async (req, res) => {
+    const { month, year } = parse(monthYearSchema, req.query);
+    const { count } = await prisma.payroll.deleteMany({ where: { month, year } });
+    res.json({ deleted: count });
+  }),
+);
+
+payrollRouter.delete(
+  '/:id',
+  superOnly,
+  asyncHandler(async (req, res) => {
+    const id = parse(idSchema, req.params.id);
+    const existing = await prisma.payroll.findUnique({ where: { id } });
+    if (!existing) throw notFound('Payroll not found');
+    await prisma.payroll.delete({ where: { id } });
+    res.json({ ok: true });
+  }),
+);
+
 payrollRouter.get(
   '/:id/payslip',
   asyncHandler(async (req, res) => {
@@ -234,7 +258,7 @@ payrollRouter.get(
     const row = await prisma.payroll.findUnique({ where: { id }, include: { ...include, employee: true } });
     if (!row) throw notFound('Payroll not found');
     const user = req.user!;
-    if (user.role !== 'ADMIN') {
+    if (!isAdminRole(user.role)) {
       if (row.employeeId !== user.employeeId) throw forbidden();
       if (row.status === 'DRAFT') throw forbidden('This payslip is not available yet');
     }

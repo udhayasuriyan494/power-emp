@@ -11,14 +11,15 @@ import { AdvancesPage } from './pages/AdvancesPage';
 import { LedgerPage } from './pages/LedgerPage';
 import { PayrollPage } from './pages/PayrollPage';
 import { PayslipPage } from './pages/PayslipPage';
+import { SuperNovaPage } from './pages/SuperNovaPage';
 
 function AttendanceIndex() {
   const { isAdmin } = useAuth();
   return isAdmin ? <MarkAttendancePage /> : <MonthlyAttendancePage />;
 }
 
-function RequireAuth({ admin }: { admin?: boolean }) {
-  const { user, loading, isAdmin } = useAuth();
+function RequireAuth({ admin, superNova }: { admin?: boolean; superNova?: boolean }) {
+  const { user, loading, isAdmin, isSuperNova } = useAuth();
   const location = useLocation();
   if (loading) {
     return (
@@ -28,7 +29,7 @@ function RequireAuth({ admin }: { admin?: boolean }) {
     );
   }
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
-  if (admin && !isAdmin) return <Navigate to="/" replace />;
+  if ((admin && !isAdmin) || (superNova && !isSuperNova)) return <Navigate to="/" replace />;
   return <Layout />;
 }
 
@@ -47,6 +48,9 @@ export function App() {
       </Route>
       <Route element={<RequireAuth admin />}>
         <Route path="/employees" element={<EmployeesPage />} />
+      </Route>
+      <Route element={<RequireAuth superNova />}>
+        <Route path="/supernova" element={<SuperNovaPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

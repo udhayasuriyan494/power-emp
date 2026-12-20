@@ -158,3 +158,11 @@ export interface EmployeeDashboard {
 }
 
 export type DashboardResponse = AdminDashboard | EmployeeDashboard;
+
+export interface DataStats {
+  employees: number;
+  attendance: number;
+  advances: number;
+  payrolls: number;
+  employeeLogins: number;
+}

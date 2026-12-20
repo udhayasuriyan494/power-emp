@@ -3,6 +3,9 @@ import {
   attendanceBulkSchema,
   attendanceQuerySchema,
   daysInMonth,
+  idSchema,
+  isAdminRole,
+  isoDateSchema,
   monthOf,
   monthRange,
   todayISO,
@@ -12,9 +15,9 @@ import {
   type MonthAttendanceResponse,
 } from '@ems/shared';
 import { prisma } from '../db';
-import { badRequest, conflict } from '../errors';
+import { badRequest, conflict, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { requireAuth, adminOnly } from '../middleware/auth';
+import { requireAuth, adminOnly, superOnly } from '../middleware/auth';
 import { frozenEmployeeIds } from '../lib/lock';
 
 export const attendanceRouter = Router();
@@ -31,7 +34,7 @@ attendanceRouter.get(
   '/',
   asyncHandler(async (req, res) => {
     const q = parse(attendanceQuerySchema, req.query);
-    const scopedEmployeeId = req.user!.role === 'ADMIN' ? q.employeeId : (req.user!.employeeId ?? -1);
+    const scopedEmployeeId = isAdminRole(req.user!.role) ? q.employeeId : (req.user!.employeeId ?? -1);
 
     if (q.date) {
       const records = await prisma.attendance.findMany({
@@ -105,5 +108,19 @@ attendanceRouter.post(
     );
 
     res.json({ saved: ids.length, date });
+  }),
+);
+
+// SuperNova only: permanently remove one saved attendance record, even in a locked month.
+attendanceRouter.delete(
+  '/:employeeId/:date',
+  superOnly,
+  asyncHandler(async (req, res) => {
+    const employeeId = parse(idSchema, req.params.employeeId);
+    const date = parse(isoDateSchema, req.params.date);
+    const existing = await prisma.attendance.findUnique({ where: { employeeId_date: { employeeId, date } } });
+    if (!existing) throw notFound('Attendance record not found');
+    await prisma.attendance.delete({ where: { employeeId_date: { employeeId, date } } });
+    res.json({ ok: true });
   }),
 );

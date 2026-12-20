@@ -37,6 +37,7 @@ Open <http://localhost:5173> and sign in.
 |---|---|---|
 | Admin | `admin@company.com` | `Admin@123` |
 | Employee (demo) | `ravi@company.com` | `Employee@123` |
+| SuperNova (demo, local seed only) | `supernova@company.com` | `SuperNova@123` |
 
 > Change `JWT_SECRET` in `server/.env` before deploying. The server refuses to start in production without it.
 
@@ -68,10 +69,11 @@ The app ships a web manifest (with Mark Attendance / Add Advance shortcuts), mas
 
 - **Employees** — auto codes (`EMP001`…), search, status filter, edit, deactivate/reactivate (never deleted), optional employee login.
 - **Attendance** — pick a date, mark everyone Present / Half day / Absent, *Mark all Present*, bulk upsert. Future dates and locked months are blocked. Monthly grid with colour codes and per-employee totals.
-- **Advances** — add/edit/delete (blocked once that month is locked), filter by employee and date range with a running total, per-employee ledger with a running balance.
+- **Advances** — add/edit/delete (blocked once that month is locked), filter by employee and date range with a running total, per-employee ledger with a running balance. Advances cannot be dated in the future (enforced in the date pickers, the shared validation and the API).
 - **Payroll** — generate for any past/current month, regenerate drafts, lock → pay, totals row, printable payslip (browser *Print → Save as PDF*), CSV export.
 - **Dashboard** — active employees, present today, advances this month, payroll status, quick actions.
-- **Roles** — `ADMIN` has full access; `EMPLOYEE` is read-only and sees only their own attendance, advances and finalised (locked/paid) payslips.
+- **Roles** — `SUPERNOVA` > `ADMIN` > `EMPLOYEE`. `ADMIN` has full day-to-day access; `EMPLOYEE` is read-only and sees only their own attendance, advances and finalised (locked/paid) payslips.
+- **SuperNova** — everything an Admin can do, plus permanent deletion of any record: an employee together with all their data, a single attendance record, an advance, a payroll row or a whole month's payroll, **including locked/paid months**, and a *Wipe all data* button (type `DELETE ALL DATA`; Admin and SuperNova accounts are kept). Admins can only deactivate. The controls appear only for SuperNova (trash buttons on each page plus the **SuperNova** page).
 
 ### Payroll rules
 
@@ -103,6 +105,7 @@ All routes are under `/api`, return JSON, and fail with `{ "error": string, "det
 | Advances | `GET /advances?employeeId=&from=&to=` · `POST /advances` · `PUT/DELETE /advances/:id` · `GET /advances/ledger/:employeeId` |
 | Payroll | `POST /payroll/generate` · `GET /payroll?month=&year=` · `PATCH /payroll/:id/lock` · `PATCH /payroll/:id/pay` · `GET /payroll/:id/payslip` · `GET /payroll/export?month=&year=` (CSV) |
 | Dashboard | `GET /dashboard` |
+| SuperNova only | `DELETE /employees/:id` · `DELETE /attendance/:employeeId/:date` · `DELETE /payroll/:id` · `DELETE /payroll/month?month=&year=` · `GET /supernova/stats` · `POST /supernova/wipe` `{ "confirm": "DELETE ALL DATA" }` (`DELETE /advances/:id` is also allowed for Admins, but only SuperNova can delete in a locked month) |
 
 ## Deploy to Netlify
 
@@ -124,6 +127,8 @@ npm run db:prod:setup
 ```
 
 (macOS/Linux: `DATABASE_URL=... SEED_ADMIN_ONLY=true ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run db:prod:setup`.) This derives `server/prisma/schema.postgres.prisma` from the SQLite schema, runs `prisma db push`, seeds the admin, and restores your local SQLite client afterwards.
+
+To create or reset the **SuperNova** login, also set `SUPERNOVA_EMAIL` and `SUPERNOVA_PASSWORD` before running the same command (an existing account's password is replaced). Without them, no SuperNova is created in production. Always pass `ADMIN_EMAIL`/`ADMIN_PASSWORD` too, so the seed doesn't add the default demo admin.
 
 **3. Deploy.** Push the repo to GitHub and use *Add new site → Import from Git* on Netlify (build settings come from `netlify.toml`), or use the CLI (needs Node 18+): `npx netlify-cli deploy --build --prod`.
 

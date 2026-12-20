@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Pencil, Plus, Power, Search, UserPlus } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Power, Search, Trash2, UserPlus } from 'lucide-react';
 import {
   employeeAccountSchema,
   employeeCreateSchema,
@@ -12,6 +12,7 @@ import {
 } from '@ems/shared';
 import { Link } from 'react-router-dom';
 import { ApiError, api } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { formatDate } from '../lib/format';
 import { useToast } from '../lib/toast';
 import {
@@ -41,12 +42,14 @@ function useDebounced<T>(value: T, ms = 250) {
 
 export function EmployeesPage() {
   const toast = useToast();
+  const { isSuperNova } = useAuth();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<StatusFilter>('ALL');
   const [editing, setEditing] = useState<EmployeeDto | 'new' | null>(null);
   const [accountFor, setAccountFor] = useState<EmployeeDto | null>(null);
   const [toggling, setToggling] = useState<EmployeeDto | null>(null);
+  const [purging, setPurging] = useState<EmployeeDto | null>(null);
   const debounced = useDebounced(search);
 
   const list = useQuery({
@@ -68,6 +71,19 @@ export function EmployeesPage() {
       setToggling(null);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Update failed'),
+  });
+
+  const purge = useMutation({
+    mutationFn: (e: EmployeeDto) => api.delete(`/employees/${e.id}`),
+    onSuccess: (_d, e) => {
+      void qc.invalidateQueries();
+      toast.success(`${e.name} and all their records were deleted`);
+      setPurging(null);
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed');
+      setPurging(null);
+    },
   });
 
   const items = list.data?.items ?? [];
@@ -196,6 +212,16 @@ export function EmployeesPage() {
                       >
                         <Power className="h-4 w-4" aria-hidden /> <span className="sm:sr-only">{e.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}</span>
                       </button>
+                      {isSuperNova && (
+                        <button
+                          className="btn btn-ghost btn-sm text-absent"
+                          onClick={() => setPurging(e)}
+                          aria-label={`Permanently delete ${e.name}`}
+                          title="Delete permanently"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden /> <span className="sm:sr-only">Delete</span>
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -221,6 +247,21 @@ export function EmployeesPage() {
         busy={toggle.isPending}
         onConfirm={() => toggling && toggle.mutate(toggling)}
         onClose={() => setToggling(null)}
+      />
+      <ConfirmDialog
+        open={purging !== null}
+        title="Delete permanently?"
+        message={
+          <>
+            <strong className="text-ink">{purging?.name}</strong> ({purging?.empCode}) and <strong className="text-ink">all their attendance,
+            advances, payrolls and login</strong> will be erased. This cannot be undone — deactivate instead if you may need the history.
+          </>
+        }
+        confirmLabel="Delete permanently"
+        danger
+        busy={purge.isPending}
+        onConfirm={() => purging && purge.mutate(purging)}
+        onClose={() => setPurging(null)}
       />
     </>
   );

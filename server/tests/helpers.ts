@@ -6,6 +6,7 @@ import { prisma } from '../src/db';
 export const app = createApp();
 
 export const ADMIN = { email: 'admin@company.com', password: 'Admin@123' };
+export const SUPER = { email: 'supernova@company.com', password: 'SuperNova@123' };
 export const EMP_USER = { email: 'emp1@company.com', password: 'Employee@123' };
 
 export async function resetDb() {
@@ -23,6 +24,17 @@ export async function createAdmin() {
       name: 'Admin',
       role: 'ADMIN',
       passwordHash: await bcrypt.hash(ADMIN.password, 4),
+    },
+  });
+}
+
+export async function createSuperNova() {
+  return prisma.user.create({
+    data: {
+      email: SUPER.email,
+      name: 'SuperNova',
+      role: 'SUPERNOVA',
+      passwordHash: await bcrypt.hash(SUPER.password, 4),
     },
   });
 }

@@ -12,7 +12,7 @@ import {
 import { prisma } from '../db';
 import { conflict, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { adminOnly, requireAuth } from '../middleware/auth';
+import { adminOnly, requireAuth, superOnly } from '../middleware/auth';
 import { toEmployeeDto } from '../lib/serialize';
 import { containsInsensitive } from '../lib/dialect';
 
@@ -122,5 +122,25 @@ employeesRouter.put(
       });
     }
     res.json({ ok: true });
+  }),
+);
+
+// SuperNova only: permanently delete an employee together with their attendance, advances,
+// payrolls and login. Admins deactivate instead.
+employeesRouter.delete(
+  '/:id',
+  superOnly,
+  asyncHandler(async (req, res) => {
+    const id = parse(idSchema, req.params.id);
+    const existing = await prisma.employee.findUnique({ where: { id } });
+    if (!existing) throw notFound('Employee not found');
+    const [payrolls, advances, attendance] = await prisma.$transaction([
+      prisma.payroll.deleteMany({ where: { employeeId: id } }),
+      prisma.advance.deleteMany({ where: { employeeId: id } }),
+      prisma.attendance.deleteMany({ where: { employeeId: id } }),
+      prisma.user.deleteMany({ where: { employeeId: id, role: 'EMPLOYEE' } }),
+      prisma.employee.delete({ where: { id } }),
+    ]);
+    res.json({ deleted: { payrolls: payrolls.count, advances: advances.count, attendance: attendance.count } });
   }),
 );
