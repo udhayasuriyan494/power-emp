@@ -66,9 +66,10 @@ export function Layout() {
   const exitApp = async () => {
     setExiting(true);
     await logout();
+    // Web pages can't force-quit: close() works in installed apps, otherwise walk back out of the app's history
     window.close();
-    // Browsers only allow close() for script-opened windows; fall back to the login screen
-    window.location.replace('/login');
+    window.setTimeout(() => window.history.go(-window.history.length), 250);
+    window.setTimeout(() => window.location.replace('/login'), 1500);
   };
   const sidebarNav = isSuperNova ? [...ADMIN_NAV, SUPERNOVA_ITEM] : isAdmin ? ADMIN_NAV : EMPLOYEE_NAV;
   // Phones: first four destinations stay in the tab bar, anything beyond goes under "More"
