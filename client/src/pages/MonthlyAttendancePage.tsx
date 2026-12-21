@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarRange } from 'lucide-react';
@@ -11,6 +11,7 @@ import {
   type AttendanceStatus,
   type EmployeeDto,
   type MonthAttendanceResponse,
+  type OrganizationDto,
 } from '@ems/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -49,6 +50,8 @@ export function MonthlyAttendancePage() {
   const month = Number(params.get('month')) || now.month;
   const year = Number(params.get('year')) || now.year;
   const today = todayISO();
+  const [orgFilter, setOrgFilter] = useState('');
+  const orgList = useQuery({ queryKey: ['organizations'], queryFn: () => api.get<{ items: OrganizationDto[] }>('/organizations'), enabled: isSuperNova });
 
   const grid = useQuery({
     queryKey: ['attendance', 'month', year, month],
@@ -70,7 +73,7 @@ export function MonthlyAttendancePage() {
     }
     const people: Array<{ id: number; name: string; code?: string; joinDate?: string }> = isAdmin
       ? (employees.data?.items ?? [])
-          .filter((e) => e.status === 'ACTIVE' || byEmp.has(e.id))
+          .filter((e) => (e.status === 'ACTIVE' || byEmp.has(e.id)) && (!orgFilter || String(e.organization?.id) === orgFilter))
           .map((e) => ({ id: e.id, name: e.name, joinDate: e.joinDate, code: `${e.empCode}${isSuperNova && e.organization ? ` · ${e.organization.name}` : ''}` }))
       : user?.employeeId
         ? [{ id: user.employeeId, name: user.name }]
@@ -81,7 +84,7 @@ export function MonthlyAttendancePage() {
       for (const s of days.values()) units += ATTENDANCE_UNITS[s];
       return { ...p, days, total: units / 2 };
     });
-  }, [grid.data, employees.data, isAdmin, isSuperNova, user]);
+  }, [grid.data, employees.data, isAdmin, isSuperNova, user, orgFilter]);
 
   const dayCount = grid.data?.daysInMonth ?? 0;
   const dayNumbers = Array.from({ length: dayCount }, (_, i) => i + 1);
@@ -96,6 +99,12 @@ export function MonthlyAttendancePage() {
         actions={<MonthPicker month={month} year={year} onChange={(v) => setParams({ month: String(v.month), year: String(v.year) })} />}
       />
       <AttendanceTabs />
+      {isSuperNova && (
+        <select className="field mb-3 sm:w-56" aria-label="Filter by organization" value={orgFilter} onChange={(e) => setOrgFilter(e.target.value)}>
+          <option value="">All organizations</option>
+          {(orgList.data?.items ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select>
+      )}
 
       <ul className="mb-3 flex flex-wrap gap-2 text-xs" aria-label="Legend">
         {(Object.keys(CELL) as AttendanceStatus[]).map((s) => (

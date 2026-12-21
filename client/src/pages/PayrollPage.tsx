@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCheck, Download, FileText, Lock, Receipt, RefreshCw, Wallet } from 'lucide-react';
+import { CalendarRange, CheckCheck, Download, FileText, Lock, Receipt, RefreshCw, Wallet } from 'lucide-react';
 import { formatINR, monthLabel, monthOf, monthRange, todayISO, type PayrollDto, type PayrollListResponse } from '@ems/shared';
 import { ApiError, api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -22,6 +22,9 @@ export function PayrollPage() {
   const [confirm, setConfirm] = useState<Pending>(null);
   const [deleting, setDeleting] = useState<PayrollDto | null>(null);
   const [recalculating, setRecalculating] = useState<PayrollDto | null>(null);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [rangeFrom, setRangeFrom] = useState('');
+  const [rangeTo, setRangeTo] = useState('');
 
   const payroll = useQuery({
     queryKey: ['payroll', year, month],
@@ -37,7 +40,7 @@ export function PayrollPage() {
   const onError = (err: unknown) => toast.error(err instanceof ApiError ? err.message : 'Something went wrong');
 
   const generate = useMutation({
-    mutationFn: () => api.post<{ generated: number; skipped: number }>('/payroll/generate', { month, year }),
+    mutationFn: (range?: { from: string; to: string }) => api.post<{ generated: number; skipped: number }>('/payroll/generate', range ?? { month, year }),
     onSuccess: (r) => {
       toast.success(`Payroll generated for ${r.generated} employee${r.generated === 1 ? '' : 's'}${r.skipped ? ` (${r.skipped} locked, kept as is)` : ''}`);
       refresh();
@@ -136,6 +139,9 @@ export function PayrollPage() {
           <button className="btn btn-primary" onClick={() => setConfirm('generate')} disabled={busy || (items.length > 0 && draftCount === 0)}>
             <RefreshCw className="h-4 w-4" aria-hidden /> {items.length ? 'Regenerate' : 'Generate payroll'}
           </button>
+          <button className="btn btn-secondary" onClick={() => setRangeOpen((o) => !o)} aria-expanded={rangeOpen}>
+            <CalendarRange className="h-4 w-4" aria-hidden /> Date range
+          </button>
           {draftCount > 0 && (
             <button className="btn btn-secondary" onClick={() => setConfirm('lock')} disabled={busy}>
               <Lock className="h-4 w-4" aria-hidden /> Lock all
@@ -151,6 +157,17 @@ export function PayrollPage() {
               {exportCsv.isPending ? <Spinner /> : <Download className="h-4 w-4" aria-hidden />} Export CSV
             </button>
           )}
+        </div>
+      )}
+
+      {isAdmin && rangeOpen && (
+        <div className="no-print card mb-4 flex flex-wrap items-end gap-3 p-4">
+          <label className="text-sm">From<input type="date" className="field mt-1" value={rangeFrom} max={todayISO()} onChange={(e) => setRangeFrom(e.target.value)} /></label>
+          <label className="text-sm">To<input type="date" className="field mt-1" value={rangeTo} min={rangeFrom || undefined} max={todayISO()} onChange={(e) => setRangeTo(e.target.value)} /></label>
+          <button className="btn btn-primary" disabled={!rangeFrom || !rangeTo || rangeFrom > rangeTo || generate.isPending} onClick={() => generate.mutate({ from: rangeFrom, to: rangeTo })}>
+            {generate.isPending ? <Spinner /> : <RefreshCw className="h-4 w-4" aria-hidden />} Generate for range
+          </button>
+          <p className="w-full text-xs text-muted">Calculates active employees for exactly these dates. It cannot overlap existing payroll periods; the result appears under the From month.</p>
         </div>
       )}
 
@@ -212,7 +229,7 @@ export function PayrollPage() {
         confirmLabel={confirmCopy.cta}
         danger={confirmCopy.danger}
         busy={busy}
-        onConfirm={() => (confirm === 'generate' ? generate.mutate() : confirm && bulk.mutate(confirm))}
+        onConfirm={() => (confirm === 'generate' ? generate.mutate(undefined) : confirm && bulk.mutate(confirm))}
         onClose={() => setConfirm(null)}
       />
       <ConfirmDialog open={deleting !== null} title="Delete payroll permanently?" message={`The ${deleting?.status.toLowerCase()} payroll for ${deleting?.employee.name} will be permanently deleted. Later payroll snapshots are not recalculated.`} confirmLabel="Delete payroll" danger busy={remove.isPending} onConfirm={() => deleting && remove.mutate(deleting)} onClose={() => setDeleting(null)} />

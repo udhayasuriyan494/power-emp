@@ -33,6 +33,19 @@ describe('pay-cycle payroll', () => {
     expect((await admin.post('/api/employees').send(body)).body.employee.payCycleDays).toBeNull();
   });
 
+  it('generates payroll for a custom date range and rejects overlaps', async () => {
+    const e = await createEmployee({ dailyRatePaise: 100000 });
+    await seedAttendance(Array.from({ length: 5 }, (_, i) => ({ employeeId: e.id, date: day(1, i + 3), status: 'PRESENT' })));
+    const gen = await admin.post('/api/payroll/generate').send({ from: day(1, 3), to: day(1, 12) });
+    expect(gen.body.generated).toBe(1);
+    const items = (await admin.get('/api/payroll?month=1&year=2026')).body.items;
+    expect(items[0]).toMatchObject({ periodFrom: day(1, 3), periodTo: day(1, 12), grossPaise: 500000 });
+    expect((await admin.post('/api/payroll/generate').send({ from: day(1, 3), to: day(1, 12) })).status).toBe(200);
+    expect((await admin.post('/api/payroll/generate').send({ from: day(1, 10), to: day(1, 20) })).status).toBe(409);
+    expect((await admin.post('/api/payroll/generate').send({ from: day(1, 20), to: day(1, 10) })).status).toBe(400);
+    expect((await admin.post('/api/payroll/generate').send({ from: '2999-01-01', to: '2999-01-05' })).status).toBe(400);
+  });
+
   it('generates one payroll per period with its own totals and carry-forward, and freezes only that period', async () => {
     const e = await createEmployee({ dailyRatePaise: 100000 });
     await prisma.employee.update({ where: { id: e.id }, data: { payCycleDays: 15 } });

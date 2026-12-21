@@ -61,28 +61,57 @@ payrollRouter.post(
   '/generate',
   adminOnly,
   asyncHandler(async (req, res) => {
-    const { month, year } = parse(payrollGenerateSchema, req.body);
-    const current = monthOf(todayISO());
-    if (compareMonth({ year, month }, current) > 0) throw badRequest('Cannot generate payroll for a future month');
+    const input = parse(payrollGenerateSchema, req.body);
+    const today = todayISO();
+    const custom = input.from && input.to ? { from: input.from, to: input.to } : null;
+    if (custom) {
+      if (custom.from > custom.to) throw badRequest('From date must not be after the To date');
+      if (custom.to > today) throw badRequest('Cannot generate payroll for future dates');
+    }
+    const startMonth = custom ? { year: Number(custom.from.slice(0, 4)), month: Number(custom.from.slice(5, 7)) } : { year: input.year!, month: input.month! };
+    const { year, month } = startMonth;
+    if (!custom && compareMonth({ year, month }, monthOf(today)) > 0) throw badRequest('Cannot generate payroll for a future month');
 
-    const { from, to } = monthRange(year, month);
+    const { from, to } = custom ?? monthRange(year, month);
     const prev = prevMonth(year, month);
     const employee = organizationScope(req);
-    const today = todayISO();
+    // A custom range is stored under its start month with period index 100 + start day.
+    const customIndex = custom ? 100 + Number(custom.from.slice(8, 10)) : 0;
+    const endMonth = custom ? monthOf(custom.to) : { year, month };
 
-    const [employees, attendance, advances, existing, previous] = await Promise.all([
+    const [employees, attendance, advances, existing, nearby] = await Promise.all([
       prisma.employee.findMany({ where: { status: 'ACTIVE', ...employee }, orderBy: { empCode: 'asc' } }),
       prisma.attendance.findMany({ where: { employee, date: { gte: from, lte: to } }, select: { employeeId: true, date: true, status: true } }),
       prisma.advance.findMany({ where: { employee, paidOn: { gte: from, lte: to } }, select: { employeeId: true, paidOn: true, amountPaise: true } }),
       prisma.payroll.findMany({ where: { employee, year, month } }),
-      prisma.payroll.findMany({ where: { employee, year: prev.year, month: prev.month }, select: { employeeId: true, periodIndex: true, netPaise: true } }),
+      prisma.payroll.findMany({
+        where: { employee, OR: [{ year: prev.year, month: prev.month }, { year, month }, { year: endMonth.year, month: endMonth.month }] },
+        select: { employeeId: true, year: true, month: true, periodIndex: true, periodFrom: true, periodTo: true, netPaise: true },
+      }),
     ]);
 
-    // Carry-forward into a month's first period comes from the previous month's last period.
-    const previousNet = new Map<number, { periodIndex: number; netPaise: number }>();
-    for (const p of previous) {
+    // Carry-forward comes from the latest period that ended before this one starts.
+    const effective = (p: (typeof nearby)[number]) => {
+      const whole = monthRange(p.year, p.month);
+      return { from: p.periodFrom ?? whole.from, to: p.periodTo ?? whole.to };
+    };
+    if (custom) {
+      const clash = nearby.find((p) => {
+        if (p.year === year && p.month === month && p.periodIndex === customIndex) return false;
+        const r = effective(p);
+        return r.from <= custom.to && r.to >= custom.from;
+      });
+      if (clash) {
+        const r = effective(clash);
+        throw conflict(`This range overlaps existing payroll for ${r.from} to ${r.to}`);
+      }
+    }
+    const previousNet = new Map<number, { end: string; netPaise: number }>();
+    for (const p of nearby) {
+      const end = effective(p).to;
+      if (end >= from) continue;
       const seen = previousNet.get(p.employeeId);
-      if (!seen || p.periodIndex > seen.periodIndex) previousNet.set(p.employeeId, p);
+      if (!seen || end > seen.end) previousNet.set(p.employeeId, { end, netPaise: p.netPaise });
     }
     const existingBy = new Map(existing.map((p) => [`${p.employeeId}:${p.periodIndex}`, p]));
 
@@ -92,7 +121,8 @@ payrollRouter.post(
     for (const emp of employees) {
       let carryNet: number | undefined = previousNet.get(emp.id)?.netPaise;
       const cycle = emp.payCycleDays;
-      for (const period of payPeriods(year, month, cycle)) {
+      const periods = custom ? [{ index: customIndex, from: custom.from, to: custom.to }] : payPeriods(year, month, cycle);
+      for (const period of periods) {
         // Only periods that have started, and that end on/after the join date.
         if (period.from > today || period.to < emp.joinDate) continue;
         const current = existingBy.get(`${emp.id}:${period.index}`);
@@ -122,8 +152,8 @@ payrollRouter.post(
         });
         carryNet = result.netPaise;
         const data = {
-          periodFrom: cycle ? period.from : null,
-          periodTo: cycle ? period.to : null,
+          periodFrom: cycle || custom ? period.from : null,
+          periodTo: cycle || custom ? period.to : null,
           presentCount: present,
           halfDayCount: half,
           absentCount: absent,
@@ -306,7 +336,15 @@ payrollRouter.post(
       const to = row.periodTo ?? whole.to;
       const previous = prevMonth(row.year, row.month);
       const previousPayroll =
-        row.periodIndex > 1
+        row.periodIndex >= 100
+          ? (await tx.payroll.findMany({
+              where: { employeeId: row.employeeId, OR: [{ year: previous.year, month: previous.month }, { year: row.year, month: row.month }] },
+              select: { netPaise: true, year: true, month: true, periodTo: true },
+            }))
+              .map((p) => ({ netPaise: p.netPaise, end: p.periodTo ?? monthRange(p.year, p.month).to }))
+              .filter((p) => p.end < from)
+              .sort((a, b) => (a.end < b.end ? 1 : -1))[0]
+          : row.periodIndex > 1
           ? await tx.payroll.findUnique({ where: { employeeId_year_month_periodIndex: { employeeId: row.employeeId, year: row.year, month: row.month, periodIndex: row.periodIndex - 1 } }, select: { netPaise: true } })
           : await tx.payroll.findFirst({ where: { employeeId: row.employeeId, ...previous }, orderBy: { periodIndex: 'desc' }, select: { netPaise: true } });
       const [attendance, advances] = await Promise.all([
