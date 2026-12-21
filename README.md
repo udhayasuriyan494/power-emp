@@ -74,9 +74,9 @@ The app ships a web manifest (with Mark Attendance / Add Advance shortcuts), mas
 - **Advances** — add/edit/delete (blocked once that month is locked), filter by employee and date range with a running total, per-employee ledger with a running balance. Advances cannot be dated in the future (enforced in the date pickers, the shared validation and the API).
 - **Payroll** — generate for any past/current month, regenerate drafts, lock → pay, totals row, printable payslip (browser *Print → Save as PDF*), CSV export.
 - **Dashboard** — active employees, present today, advances this month, payroll status, quick actions.
-- **Roles** — `SUPERNOVA` > `ADMIN` > `EMPLOYEE`. `ADMIN` has full day-to-day access; `EMPLOYEE` is read-only and sees only their own attendance, advances and finalised (locked/paid) payslips.
-- **SuperNova** — everything an Admin can do, plus permanent deletion of any record: an employee together with all their data, a single attendance record, an advance, a payroll row or a whole month's payroll, **including locked/paid months**, and a *Wipe all data* button (type `DELETE ALL DATA`; Admin and SuperNova accounts are kept). Admins can only deactivate. The controls appear only for SuperNova (trash buttons on each page plus the **SuperNova** page). SuperNova also creates, edits (name, email, optional new password) and deletes **Admin** accounts from the *Administrators* section of that page; deleting an admin ends their session and reassigns the advances and expenses they recorded to the SuperNova who deleted them.
-- **Company expense** — Admin/SuperNova tab to log expenses (category, description, amount, date) against a **site**. The current site (last used on this device, else the first) is the default and any other site can be picked; new sites can be added from the tab. Filter by site, category, date range and description search; the total is calculated by the server for the active filters and refreshes after every add/edit/delete. Sites are seeded with a `Main Site`.
+- **Organizations and roles** — admins share records with other admins in the same organization. They cannot see or change another organization's employees, attendance, advances, payroll, sites or expenses. Employees are read-only and see only their own attendance, advances and finalised (locked/paid) payslips.
+- **SuperNova** — signs into the **SuperNova** page to create organizations and add, edit or remove admins. Choose an organization in the admin form. Changing an admin's organization ends their session, and their previous records stay where they were created. SuperNova cannot access organization business data; the old global wipe and permanent employee, attendance and payroll deletion controls are no longer available.
+- **Company expense** — Admin tab to log expenses (category, description, amount, date) against an organization **site**. The current site (last used on this device, else the first) is the default and any other site can be picked; add a site from the tab if the organization does not have one yet. Filter by site, category, date range and description search; the server calculates the total for the active filters. The seed adds a `Main Site` to Default Organization.
 - **Session security** — signing out happens automatically after **10 minutes of inactivity** (mouse, keyboard, touch, scroll or API calls; shared across tabs). The auth cookie is a session cookie (dropped when the browser closes) whose token slides forward on use and expires server-side after `IDLE_TIMEOUT_MINUTES` without requests, with a hard cap of `SESSION_MAX_HOURS`. Closing a tab sends a beacon to `POST /auth/closing`, which cuts the cookie to a 30-second grace period (a reload renews it; a closed tab lets it lapse). Signing out clears the cookie, session/local storage and redirects to the login page.
 
 ### Payroll rules
@@ -94,12 +94,12 @@ payable       = max(net, 0)                       (a negative net is stored and 
 - The employee's rate at generation time is saved on the payroll row (`dailyRateSnapshotPaise`), so later rate changes never touch past payrolls.
 - `DRAFT` payrolls can be regenerated. `LOCKED` and `PAID` rows are frozen, and freeze that employee's attendance and advances for the month.
 - Carry-forward reads the previous month's row whatever its status — regenerate a later draft month after changing an earlier one.
-- Payroll is generated for all `ACTIVE` employees; a month in the future cannot be generated.
+- Payroll is generated for all `ACTIVE` employees in the admin's organization; a month in the future cannot be generated.
 - The pure calculation lives in [`server/src/lib/payroll.ts`](server/src/lib/payroll.ts) (`calculatePayroll`).
 
 ## API
 
-All routes are under `/api`, return JSON, and fail with `{ "error": string, "details"?: … }` (validation errors list `path`/`message`). Every route except `POST /auth/login` needs the session cookie; write routes need `ADMIN`.
+All routes are under `/api`. Errors return `{ "error": string, "details"?: … }` (validation errors list `path`/`message`). Business routes require an authenticated organization member; business writes require `ADMIN`.
 
 | Area | Routes |
 |---|---|
@@ -110,7 +110,14 @@ All routes are under `/api`, return JSON, and fail with `{ "error": string, "det
 | Payroll | `POST /payroll/generate` · `GET /payroll?month=&year=` · `PATCH /payroll/:id/lock` · `PATCH /payroll/:id/pay` · `GET /payroll/:id/payslip` · `GET /payroll/export?month=&year=` (CSV) |
 | Dashboard | `GET /dashboard` |
 | Expenses (Admin) | `GET /sites` · `POST /sites` · `GET /expenses?siteId=&category=&from=&to=&search=` (returns `items` + `totalPaise`) · `POST /expenses` · `PUT/DELETE /expenses/:id` |
-| SuperNova only | `GET/POST /admins` · `PUT/DELETE /admins/:id` · `DELETE /employees/:id` · `DELETE /attendance/:employeeId/:date` · `DELETE /payroll/:id` · `DELETE /payroll/month?month=&year=` · `GET /supernova/stats` · `POST /supernova/wipe` `{ "confirm": "DELETE ALL DATA" }` (`DELETE /advances/:id` is also allowed for Admins, but only SuperNova can delete in a locked month) |
+| SuperNova only | `GET/POST /organizations` · `GET/POST /admins` · `PUT/DELETE /admins/:id` (admin create/update requires `organizationId`) |
+
+### Upgrading an existing database
+
+Back up the database and stop the old app before migrating. Existing admins, employee accounts, employees and sites are moved into **Default Organization**; attendance, advances, payroll and expenses stay linked to those employees or sites. The app does not infer previous organization assignments. To separate an admin from the legacy data, create a new organization and reassign that admin. This does not move employee records.
+
+- **SQLite:** run `npm run db:migrate` (`npm run db:deploy -w server` for a non-development SQLite installation).
+- **PostgreSQL:** test on a non-production branch first, then run `npm run db:prod:push` with the direct `DATABASE_URL` before deploying the new app. The command backfills existing data before Prisma applies the schema.
 
 ## Deploy to Netlify
 
@@ -143,7 +150,7 @@ To create or reset the **SuperNova** login, also set `SUPERNOVA_EMAIL` and `SUPE
 |---|---|
 | `DATABASE_URL` | the **pooled** PostgreSQL URL |
 | `JWT_SECRET` | a long random string (the function refuses to start without it) |
-| `COMPANY_NAME` | shown on payslips |
+| `COMPANY_NAME` | shown on Default Organization payslips; other organizations use their own name |
 
 Then trigger a redeploy. Cookies are automatically `Secure` on Netlify, and the installable-PWA features work because the site is served over HTTPS.
 
@@ -161,7 +168,7 @@ Cookies are automatically `Secure` on Vercel (HTTPS). Check `https://<your-app>.
 
 ## Self-hosting with PostgreSQL
 
-Not using Netlify? Point the app at Postgres yourself: in `server/prisma/schema.prisma` change `provider = "sqlite"` to `"postgresql"`, set `DATABASE_URL`, delete `server/prisma/migrations`, then `npm run db:migrate` and `npm run db:seed`. The schema avoids provider-specific features (enums are validated strings, dates are `YYYY-MM-DD` strings, money is `Int` paise), and employee search is made case-insensitive automatically on Postgres.
+Not using Netlify? The PostgreSQL setup commands above also work with another host. Use the direct URL for schema updates and generate the PostgreSQL client with `npm run db:pg:generate -w server` before starting the server against PostgreSQL. Do not delete the SQLite migrations. The schema avoids provider-specific features (enums are validated strings, dates are `YYYY-MM-DD` strings, money is `Int` paise), and employee search is made case-insensitive automatically on Postgres.
 
 ## Notes
 

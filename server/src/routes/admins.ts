@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { adminCreateSchema, adminUpdateSchema, idSchema, type AdminDto } from '@ems/shared';
 import type { User } from '@prisma/client';
 import { prisma } from '../db';
-import { conflict, notFound } from '../errors';
+import { badRequest, conflict, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
 import { requireAuth, superOnly } from '../middleware/auth';
 
@@ -11,11 +11,12 @@ import { requireAuth, superOnly } from '../middleware/auth';
 export const adminsRouter = Router();
 adminsRouter.use(requireAuth, superOnly);
 
-const toAdminDto = (u: Pick<User, 'id' | 'email' | 'name' | 'createdAt'>): AdminDto => ({
+const toAdminDto = (u: User & { organization: AdminDto['organization'] }): AdminDto => ({
   id: u.id,
   email: u.email,
   name: u.name,
   createdAt: u.createdAt.toISOString(),
+  organization: u.organization,
 });
 
 /** Only ADMIN accounts are manageable here; SuperNova and employee logins are never touched. */
@@ -30,10 +31,18 @@ async function assertEmailFree(email: string, exceptId?: number) {
   if (taken && taken.id !== exceptId) throw conflict('That email is already in use');
 }
 
+async function assertOrganizationExists(id: number) {
+  if (!(await prisma.organization.findUnique({ where: { id } }))) {
+    throw badRequest('Unknown organization', [{ path: 'organizationId', message: 'Choose an existing organization' }]);
+  }
+}
+
 adminsRouter.get(
   '/',
   asyncHandler(async (_req, res) => {
-    const admins = await prisma.user.findMany({ where: { role: 'ADMIN' }, orderBy: { name: 'asc' } });
+    const admins = await prisma.user.findMany({
+      where: { role: 'ADMIN' }, orderBy: { name: 'asc' }, include: { organization: true },
+    });
     res.json({ items: admins.map(toAdminDto) });
   }),
 );
@@ -41,10 +50,12 @@ adminsRouter.get(
 adminsRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    const { name, email, password } = parse(adminCreateSchema, req.body);
+    const { name, email, password, organizationId } = parse(adminCreateSchema, req.body);
+    await assertOrganizationExists(organizationId);
     await assertEmailFree(email);
     const admin = await prisma.user.create({
-      data: { name, email, role: 'ADMIN', passwordHash: await bcrypt.hash(password, 10) },
+      data: { name, email, organizationId, role: 'ADMIN', passwordHash: await bcrypt.hash(password, 10) },
+      include: { organization: true },
     });
     res.status(201).json({ admin: toAdminDto(admin) });
   }),
@@ -54,12 +65,18 @@ adminsRouter.put(
   '/:id',
   asyncHandler(async (req, res) => {
     const id = parse(idSchema, req.params.id);
-    const { name, email, password } = parse(adminUpdateSchema, req.body);
-    await findAdmin(id);
+    const { name, email, password, organizationId } = parse(adminUpdateSchema, req.body);
+    const existing = await findAdmin(id);
+    await assertOrganizationExists(organizationId);
     await assertEmailFree(email, id);
     const admin = await prisma.user.update({
       where: { id },
-      data: { name, email, ...(password ? { passwordHash: await bcrypt.hash(password, 10), sessionId: null } : {}) },
+      data: {
+        name, email, organizationId,
+        ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}),
+        ...(password || existing.organizationId !== organizationId ? { sessionId: null } : {}),
+      },
+      include: { organization: true },
     });
     res.json({ admin: toAdminDto(admin) });
   }),

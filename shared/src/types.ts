@@ -20,6 +20,12 @@ export interface SessionUser {
   name: string;
   role: Role;
   employeeId: number | null;
+  organization: OrganizationDto | null;
+}
+
+export interface OrganizationDto {
+  id: number;
+  name: string;
 }
 
 export interface AdminDto {
@@ -27,6 +33,7 @@ export interface AdminDto {
   email: string;
   name: string;
   createdAt: string;
+  organization: OrganizationDto | null;
 }
 
 export interface SiteDto {
@@ -187,11 +194,3 @@ export interface EmployeeDashboard {
 }
 
 export type DashboardResponse = AdminDashboard | EmployeeDashboard;
-
-export interface DataStats {
-  employees: number;
-  attendance: number;
-  advances: number;
-  payrolls: number;
-  employeeLogins: number;
-}

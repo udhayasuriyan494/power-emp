@@ -12,7 +12,7 @@ import {
 import { prisma } from '../db';
 import { conflict, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { adminOnly, requireAuth, superOnly } from '../middleware/auth';
+import { adminOnly, organizationScope, requireAuth } from '../middleware/auth';
 import { toEmployeeDto } from '../lib/serialize';
 import { containsInsensitive } from '../lib/dialect';
 
@@ -20,8 +20,8 @@ export const employeesRouter = Router();
 employeesRouter.use(requireAuth, adminOnly);
 
 /** Next sequential code such as EMP006, based on the highest existing numeric suffix. */
-async function nextEmpCode(tx: Prisma.TransactionClient): Promise<string> {
-  const rows = await tx.employee.findMany({ select: { empCode: true } });
+async function nextEmpCode(tx: Prisma.TransactionClient, organizationId: number): Promise<string> {
+  const rows = await tx.employee.findMany({ where: { organizationId }, select: { empCode: true } });
   const max = rows.reduce((m, r) => Math.max(m, Number(r.empCode.replace(/\D/g, '')) || 0), 0);
   return `EMP${String(max + 1).padStart(3, '0')}`;
 }
@@ -30,7 +30,7 @@ employeesRouter.get(
   '/',
   asyncHandler(async (req, res) => {
     const { search, status } = parse(employeeListQuerySchema, req.query);
-    const where: Prisma.EmployeeWhereInput = {};
+    const where: Prisma.EmployeeWhereInput = organizationScope(req);
     if (status) where.status = status;
     if (search) {
       where.OR = [
@@ -53,11 +53,12 @@ employeesRouter.post(
   '/',
   asyncHandler(async (req, res) => {
     const input = parse(employeeCreateSchema, req.body);
+    const { organizationId } = organizationScope(req);
     // Retry if two admins create an employee at the same instant and codes collide.
     for (let attempt = 0; ; attempt++) {
       try {
         const employee = await prisma.$transaction(async (tx) =>
-          tx.employee.create({ data: { ...input, empCode: await nextEmpCode(tx) } }),
+          tx.employee.create({ data: { ...input, organizationId, empCode: await nextEmpCode(tx, organizationId) } }),
         );
         return res.status(201).json({ employee: toEmployeeDto(employee, false) });
       } catch (err) {
@@ -72,7 +73,9 @@ employeesRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
     const id = parse(idSchema, req.params.id);
-    const employee = await prisma.employee.findUnique({ where: { id }, include: { user: { select: { id: true } } } });
+    const employee = await prisma.employee.findFirst({
+      where: { id, ...organizationScope(req) }, include: { user: { select: { id: true } } },
+    });
     if (!employee) throw notFound('Employee not found');
     res.json({ employee: toEmployeeDto(employee, Boolean(employee.user)) });
   }),
@@ -83,7 +86,7 @@ employeesRouter.put(
   asyncHandler(async (req, res) => {
     const id = parse(idSchema, req.params.id);
     const input = parse(employeeInputSchema, req.body);
-    const existing = await prisma.employee.findUnique({ where: { id } });
+    const existing = await prisma.employee.findFirst({ where: { id, ...organizationScope(req) } });
     if (!existing) throw notFound('Employee not found');
     // Payroll rows keep their own dailyRateSnapshotPaise, so changing the rate never rewrites history.
     const employee = await prisma.employee.update({ where: { id }, data: input });
@@ -96,7 +99,7 @@ employeesRouter.patch(
   asyncHandler(async (req, res) => {
     const id = parse(idSchema, req.params.id);
     const { status } = parse(employeeStatusSchema, req.body);
-    const existing = await prisma.employee.findUnique({ where: { id } });
+    const existing = await prisma.employee.findFirst({ where: { id, ...organizationScope(req) } });
     if (!existing) throw notFound('Employee not found');
     const employee = await prisma.employee.update({ where: { id }, data: { status } });
     res.json({ employee: toEmployeeDto(employee) });
@@ -109,7 +112,8 @@ employeesRouter.put(
   asyncHandler(async (req, res) => {
     const id = parse(idSchema, req.params.id);
     const { email, password } = parse(employeeAccountSchema, req.body);
-    const employee = await prisma.employee.findUnique({ where: { id }, include: { user: true } });
+    const scope = organizationScope(req);
+    const employee = await prisma.employee.findFirst({ where: { id, ...scope }, include: { user: true } });
     if (!employee) throw notFound('Employee not found');
     const taken = await prisma.user.findUnique({ where: { email } });
     if (taken && taken.employeeId !== id) throw conflict('That email is already in use');
@@ -118,29 +122,9 @@ employeesRouter.put(
       await prisma.user.update({ where: { id: employee.user.id }, data: { email, passwordHash } });
     } else {
       await prisma.user.create({
-        data: { email, passwordHash, name: employee.name, role: 'EMPLOYEE', employeeId: id },
+        data: { email, passwordHash, name: employee.name, role: 'EMPLOYEE', employeeId: id, ...scope },
       });
     }
     res.json({ ok: true });
-  }),
-);
-
-// SuperNova only: permanently delete an employee together with their attendance, advances,
-// payrolls and login. Admins deactivate instead.
-employeesRouter.delete(
-  '/:id',
-  superOnly,
-  asyncHandler(async (req, res) => {
-    const id = parse(idSchema, req.params.id);
-    const existing = await prisma.employee.findUnique({ where: { id } });
-    if (!existing) throw notFound('Employee not found');
-    const [payrolls, advances, attendance] = await prisma.$transaction([
-      prisma.payroll.deleteMany({ where: { employeeId: id } }),
-      prisma.advance.deleteMany({ where: { employeeId: id } }),
-      prisma.attendance.deleteMany({ where: { employeeId: id } }),
-      prisma.user.deleteMany({ where: { employeeId: id, role: 'EMPLOYEE' } }),
-      prisma.employee.delete({ where: { id } }),
-    ]);
-    res.json({ deleted: { payrolls: payrolls.count, advances: advances.count, attendance: attendance.count } });
   }),
 );

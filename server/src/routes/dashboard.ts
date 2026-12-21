@@ -2,11 +2,11 @@ import { Router } from 'express';
 import { isAdminRole, monthOf, monthRange, todayISO, type AdminDashboard, type DashboardResponse, type EmployeeDashboard, type MonthPayrollStatus } from '@ems/shared';
 import { prisma } from '../db';
 import { asyncHandler } from '../middleware/common';
-import { requireAuth } from '../middleware/auth';
+import { organizationScope, requireAuth, requireOrganization } from '../middleware/auth';
 import { toEmployeeRef } from '../lib/serialize';
 
 export const dashboardRouter = Router();
-dashboardRouter.use(requireAuth);
+dashboardRouter.use(requireAuth, requireOrganization);
 
 function monthStatus(rows: Array<{ status: string }>): MonthPayrollStatus {
   if (rows.length === 0) return 'NOT_GENERATED';
@@ -20,13 +20,14 @@ dashboardRouter.get(
     const { year, month } = monthOf(today);
     const { from, to } = monthRange(year, month);
     const user = req.user!;
+    const scope = organizationScope(req);
 
     if (isAdminRole(user.role)) {
       const [activeEmployees, todays, advances, payrolls] = await Promise.all([
-        prisma.employee.count({ where: { status: 'ACTIVE' } }),
-        prisma.attendance.findMany({ where: { date: today, employee: { status: 'ACTIVE' } }, select: { status: true } }),
-        prisma.advance.aggregate({ where: { paidOn: { gte: from, lte: to } }, _sum: { amountPaise: true } }),
-        prisma.payroll.findMany({ where: { year, month }, select: { status: true } }),
+        prisma.employee.count({ where: { ...scope, status: 'ACTIVE' } }),
+        prisma.attendance.findMany({ where: { date: today, employee: { ...scope, status: 'ACTIVE' } }, select: { status: true } }),
+        prisma.advance.aggregate({ where: { employee: scope, paidOn: { gte: from, lte: to } }, _sum: { amountPaise: true } }),
+        prisma.payroll.findMany({ where: { employee: scope, year, month }, select: { status: true } }),
       ]);
       const body: AdminDashboard = {
         role: 'ADMIN',
@@ -43,7 +44,7 @@ dashboardRouter.get(
     }
 
     const employeeId = user.employeeId;
-    const employee = employeeId ? await prisma.employee.findUnique({ where: { id: employeeId } }) : null;
+    const employee = employeeId ? await prisma.employee.findFirst({ where: { id: employeeId, ...scope } }) : null;
     if (!employee) {
       const empty: EmployeeDashboard = { role: 'EMPLOYEE', today, month, year, employee: null, presentDaysThisMonth: 0, advancesThisMonthPaise: 0, latestPayslip: null };
       return res.json(empty);

@@ -33,7 +33,7 @@ import {
 const MODE_LABEL: Record<PaymentMode, string> = { CASH: 'Cash', UPI: 'UPI', BANK: 'Bank' };
 
 export function AdvancesPage() {
-  const { isAdmin, isSuperNova, user } = useAuth();
+  const { isAdmin, user } = useAuth();
   const today = todayISO();
   const toast = useToast();
   const qc = useQueryClient();
@@ -209,8 +209,7 @@ export function AdvancesPage() {
                             <Pencil className="h-4 w-4" aria-hidden /> <span className="sm:sr-only">Edit</span>
                           </button>
                         )}
-                        {/* SuperNova may delete advances even in locked months */}
-                        {(!a.locked || isSuperNova) && (
+                        {!a.locked && (
                           <button className="btn btn-ghost btn-sm text-absent" onClick={() => setDeleting(a)} aria-label={`Delete advance of ${formatINR(a.amountPaise)} to ${a.employee.name}`}>
                             <Trash2 className="h-4 w-4" aria-hidden /> <span className="sm:sr-only">Delete</span>
                           </button>

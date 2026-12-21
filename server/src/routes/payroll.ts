@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   compareMonth,
+  DEFAULT_ORGANIZATION_NAME,
   idSchema,
   isAdminRole,
   monthOf,
@@ -21,12 +22,12 @@ import { prisma } from '../db';
 import { config } from '../config';
 import { badRequest, conflict, forbidden, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { adminOnly, requireAuth, superOnly } from '../middleware/auth';
+import { adminOnly, organizationScope, requireAuth, requireOrganization } from '../middleware/auth';
 import { calculatePayroll, carryForwardFrom } from '../lib/payroll';
 import { toEmployeeDto, toPayrollDto } from '../lib/serialize';
 
 export const payrollRouter = Router();
-payrollRouter.use(requireAuth);
+payrollRouter.use(requireAuth, requireOrganization);
 
 const include = { employee: { select: { id: true, empCode: true, name: true } } } as const;
 
@@ -65,13 +66,14 @@ payrollRouter.post(
 
     const { from, to } = monthRange(year, month);
     const prev = prevMonth(year, month);
+    const employee = organizationScope(req);
 
     const [employees, attendance, advances, existing, previous] = await Promise.all([
-      prisma.employee.findMany({ where: { status: 'ACTIVE' }, orderBy: { empCode: 'asc' } }),
-      prisma.attendance.findMany({ where: { date: { gte: from, lte: to } }, select: { employeeId: true, status: true } }),
-      prisma.advance.findMany({ where: { paidOn: { gte: from, lte: to } }, select: { employeeId: true, amountPaise: true } }),
-      prisma.payroll.findMany({ where: { year, month } }),
-      prisma.payroll.findMany({ where: { year: prev.year, month: prev.month }, select: { employeeId: true, netPaise: true } }),
+      prisma.employee.findMany({ where: { status: 'ACTIVE', ...employee }, orderBy: { empCode: 'asc' } }),
+      prisma.attendance.findMany({ where: { employee, date: { gte: from, lte: to } }, select: { employeeId: true, status: true } }),
+      prisma.advance.findMany({ where: { employee, paidOn: { gte: from, lte: to } }, select: { employeeId: true, amountPaise: true } }),
+      prisma.payroll.findMany({ where: { employee, year, month } }),
+      prisma.payroll.findMany({ where: { employee, year: prev.year, month: prev.month }, select: { employeeId: true, netPaise: true } }),
     ]);
 
     const counts = new Map<number, { present: number; half: number; absent: number }>();
@@ -128,7 +130,7 @@ payrollRouter.post(
     }
     await prisma.$transaction(writes);
 
-    const rows = await prisma.payroll.findMany({ where: { year, month }, select: { status: true } });
+    const rows = await prisma.payroll.findMany({ where: { employee, year, month }, select: { status: true } });
     res.json({ month, year, generated, skipped, status: monthStatus(rows) });
   }),
 );
@@ -138,7 +140,7 @@ payrollRouter.get(
   asyncHandler(async (req, res) => {
     const { month, year } = parse(monthYearSchema, req.query);
     const rows = await prisma.payroll.findMany({
-      where: { month, year, ...visibilityWhere(req.user!) },
+      where: { employee: organizationScope(req), month, year, ...visibilityWhere(req.user!) },
       include,
       orderBy: { employee: { empCode: 'asc' } },
     });
@@ -159,7 +161,9 @@ payrollRouter.get(
   adminOnly,
   asyncHandler(async (req, res) => {
     const { month, year } = parse(monthYearSchema, req.query);
-    const rows = await prisma.payroll.findMany({ where: { month, year }, include, orderBy: { employee: { empCode: 'asc' } } });
+    const rows = await prisma.payroll.findMany({
+      where: { employee: organizationScope(req), month, year }, include, orderBy: { employee: { empCode: 'asc' } },
+    });
     if (rows.length === 0) throw notFound('No payroll has been generated for this month');
     const items = rows.map(toPayrollDto);
     const t = totals(items);
@@ -196,8 +200,8 @@ payrollRouter.get(
   }),
 );
 
-async function transition(id: number, from: PayrollStatus, to: PayrollStatus, stamp: 'lockedAt' | 'paidAt') {
-  const row = await prisma.payroll.findUnique({ where: { id } });
+async function transition(id: number, employee: { organizationId: number }, from: PayrollStatus, to: PayrollStatus, stamp: 'lockedAt' | 'paidAt') {
+  const row = await prisma.payroll.findFirst({ where: { id, employee } });
   if (!row) throw notFound('Payroll not found');
   if (row.status !== from) {
     throw conflict(
@@ -215,7 +219,7 @@ payrollRouter.patch(
   adminOnly,
   asyncHandler(async (req, res) => {
     const id = parse(idSchema, req.params.id);
-    res.json({ payroll: await transition(id, 'DRAFT', 'LOCKED', 'lockedAt') });
+    res.json({ payroll: await transition(id, organizationScope(req), 'DRAFT', 'LOCKED', 'lockedAt') });
   }),
 );
 
@@ -224,30 +228,7 @@ payrollRouter.patch(
   adminOnly,
   asyncHandler(async (req, res) => {
     const id = parse(idSchema, req.params.id);
-    res.json({ payroll: await transition(id, 'LOCKED', 'PAID', 'paidAt') });
-  }),
-);
-
-// SuperNova only: permanently remove a whole month's payroll (any status). Declared before /:id.
-payrollRouter.delete(
-  '/month',
-  superOnly,
-  asyncHandler(async (req, res) => {
-    const { month, year } = parse(monthYearSchema, req.query);
-    const { count } = await prisma.payroll.deleteMany({ where: { month, year } });
-    res.json({ deleted: count });
-  }),
-);
-
-payrollRouter.delete(
-  '/:id',
-  superOnly,
-  asyncHandler(async (req, res) => {
-    const id = parse(idSchema, req.params.id);
-    const existing = await prisma.payroll.findUnique({ where: { id } });
-    if (!existing) throw notFound('Payroll not found');
-    await prisma.payroll.delete({ where: { id } });
-    res.json({ ok: true });
+    res.json({ payroll: await transition(id, organizationScope(req), 'LOCKED', 'PAID', 'paidAt') });
   }),
 );
 
@@ -255,7 +236,9 @@ payrollRouter.get(
   '/:id/payslip',
   asyncHandler(async (req, res) => {
     const id = parse(idSchema, req.params.id);
-    const row = await prisma.payroll.findUnique({ where: { id }, include: { ...include, employee: true } });
+    const row = await prisma.payroll.findFirst({
+      where: { id, employee: organizationScope(req) }, include: { employee: true },
+    });
     if (!row) throw notFound('Payroll not found');
     const user = req.user!;
     if (!isAdminRole(user.role)) {
@@ -268,7 +251,7 @@ payrollRouter.get(
       orderBy: [{ paidOn: 'asc' }, { id: 'asc' }],
     });
     const body: PayslipResponse = {
-      company: config.companyName,
+      company: user.organization!.name === DEFAULT_ORGANIZATION_NAME ? config.companyName : user.organization!.name,
       payroll: toPayrollDto(row),
       employee: toEmployeeDto(row.employee),
       advances: advances.map((a) => ({ id: a.id, paidOn: a.paidOn, amountPaise: a.amountPaise, mode: a.mode as PayslipResponse['advances'][number]['mode'], note: a.note })),

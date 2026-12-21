@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
 import {
+  DEFAULT_ORGANIZATION_NAME,
   daysInMonth,
   prevMonth,
   todayISO,
@@ -39,8 +40,12 @@ function statusFor(employeeIndex: number, day: number): AttendanceStatus {
 }
 
 async function main() {
+  const { id: organizationId } = await prisma.organization.upsert({
+    where: { name: DEFAULT_ORGANIZATION_NAME }, update: {}, create: { name: DEFAULT_ORGANIZATION_NAME },
+  });
   // Expenses need at least one site; more can be added from the Company Expense tab
-  await prisma.site.upsert({ where: { name: 'Main Site' }, update: {}, create: { name: 'Main Site' } });
+  const site = { organizationId, name: 'Main Site' };
+  await prisma.site.upsert({ where: { organizationId_name: site }, update: {}, create: site });
 
   const admin = await prisma.user.upsert({
     where: { email: ADMIN_EMAIL },
@@ -49,6 +54,7 @@ async function main() {
       email: ADMIN_EMAIL,
       name: 'Administrator',
       role: 'ADMIN',
+      organizationId,
       passwordHash: await bcrypt.hash(ADMIN_PASSWORD, 10),
     },
   });
@@ -58,7 +64,7 @@ async function main() {
     const passwordHash = await bcrypt.hash(SUPERNOVA_PASSWORD, 10);
     await prisma.user.upsert({
       where: { email: SUPERNOVA_EMAIL },
-      update: { role: 'SUPERNOVA', passwordHash },
+      update: { role: 'SUPERNOVA', passwordHash, organizationId: null, sessionId: null },
       create: { email: SUPERNOVA_EMAIL, name: 'SuperNova', role: 'SUPERNOVA', passwordHash },
     });
     console.log(`SuperNova ready: ${SUPERNOVA_EMAIL}${process.env.SUPERNOVA_PASSWORD ? '' : ` / ${SUPERNOVA_PASSWORD}`}`);
@@ -69,7 +75,7 @@ async function main() {
     return;
   }
 
-  if ((await prisma.employee.count()) > 0) {
+  if ((await prisma.employee.count({ where: { organizationId } })) > 0) {
     console.log('Employees already exist, skipping sample data.');
     return;
   }
@@ -78,7 +84,7 @@ async function main() {
   for (const [i, e] of SAMPLE_EMPLOYEES.entries()) {
     employees.push(
       await prisma.employee.create({
-        data: { ...e, empCode: `EMP${String(i + 1).padStart(3, '0')}`, status: 'ACTIVE' },
+        data: { ...e, organizationId, empCode: `EMP${String(i + 1).padStart(3, '0')}`, status: 'ACTIVE' },
       }),
     );
   }
@@ -88,6 +94,7 @@ async function main() {
       email: DEMO_EMPLOYEE_EMAIL,
       name: employees[0].name,
       role: 'EMPLOYEE',
+      organizationId,
       employeeId: employees[0].id,
       passwordHash: await bcrypt.hash(DEMO_EMPLOYEE_PASSWORD, 10),
     },

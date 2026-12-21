@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { prisma } from '../src/db';
-import { ADMIN, EMP_USER, SUPER, app, createAdmin, createEmployee, createEmployeeUser, createSuperNova, loginAgent, resetDb } from './helpers';
+import { ADMIN, DEFAULT_ORG_ID, EMP_USER, SUPER, app, createAdmin, createEmployee, createEmployeeUser, createSuperNova, loginAgent, resetDb } from './helpers';
 
-const NEW_ADMIN = { name: 'Site Manager', email: 'manager@company.com', password: 'Manager@123' };
+const NEW_ADMIN = { name: 'Site Manager', email: 'manager@company.com', password: 'Manager@123', organizationId: DEFAULT_ORG_ID };
 
 describe('SuperNova admin management', () => {
   let nova: Awaited<ReturnType<typeof loginAgent>>;
@@ -32,6 +32,7 @@ describe('SuperNova admin management', () => {
     const res = await nova.post('/api/admins').send({ ...NEW_ADMIN, email: 'Manager@Company.com ' });
     expect(res.status).toBe(201);
     expect(res.body.admin).toMatchObject({ name: NEW_ADMIN.name, email: NEW_ADMIN.email });
+    expect(res.body.admin.organization.id).toBe(DEFAULT_ORG_ID);
     expect(res.body.admin.passwordHash).toBeUndefined();
     const created = await loginAgent({ email: NEW_ADMIN.email, password: NEW_ADMIN.password });
     expect((await created.get('/api/auth/me')).body.user.role).toBe('ADMIN');
@@ -50,13 +51,13 @@ describe('SuperNova admin management', () => {
 
   it('updates name/email and optionally the password', async () => {
     const { id } = (await nova.post('/api/admins').send(NEW_ADMIN)).body.admin;
-    const renamed = await nova.put(`/api/admins/${id}`).send({ name: 'Renamed', email: NEW_ADMIN.email });
+    const renamed = await nova.put(`/api/admins/${id}`).send({ name: 'Renamed', email: NEW_ADMIN.email, organizationId: DEFAULT_ORG_ID });
     expect(renamed.status).toBe(200);
     await loginAgent({ email: NEW_ADMIN.email, password: NEW_ADMIN.password }); // password unchanged
 
-    await nova.put(`/api/admins/${id}`).send({ name: 'Renamed', email: 'new@company.com', password: 'Another@123' });
+    await nova.put(`/api/admins/${id}`).send({ ...NEW_ADMIN, name: 'Renamed', email: 'new@company.com', password: 'Another@123' });
     await loginAgent({ email: 'new@company.com', password: 'Another@123' });
-    expect((await nova.put(`/api/admins/${id}`).send({ name: 'Xavier', email: ADMIN.email })).status).toBe(409);
+    expect((await nova.put(`/api/admins/${id}`).send({ name: 'Xavier', email: ADMIN.email, organizationId: DEFAULT_ORG_ID })).status).toBe(409);
     expect((await nova.put('/api/admins/9999').send(NEW_ADMIN)).status).toBe(404);
   });
 
@@ -76,7 +77,7 @@ describe('SuperNova admin management', () => {
     const manager = await loginAgent({ email: NEW_ADMIN.email, password: NEW_ADMIN.password });
     const emp = await createEmployee();
     await manager.post('/api/advances').send({ employeeId: emp.id, amountPaise: 1000, paidOn: '2026-01-05', mode: 'CASH' });
-    const site = await prisma.site.create({ data: { name: 'Plant' } });
+    const site = await prisma.site.create({ data: { organizationId: DEFAULT_ORG_ID, name: 'Plant' } });
     await manager.post('/api/expenses').send({ siteId: site.id, category: 'FUEL', description: 'Diesel', amountPaise: 5000, spentOn: '2026-01-05' });
 
     const res = await nova.delete(`/api/admins/${id}`);

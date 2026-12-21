@@ -4,7 +4,6 @@ import {
   EMPLOYEE_STATUSES,
   EXPENSE_CATEGORIES,
   PAYMENT_MODES,
-  WIPE_CONFIRMATION,
 } from './constants';
 import { isValidISODate, todayISO } from './dates';
 
@@ -66,6 +65,7 @@ export const adminCreateSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
   email: z.string().trim().toLowerCase().email('Enter a valid email'),
   password: passwordSchema,
+  organizationId: z.number({ required_error: 'Choose an organization' }).int().positive(),
 });
 export type AdminCreateInput = z.input<typeof adminCreateSchema>;
 
@@ -126,6 +126,9 @@ export const advanceListQuerySchema = z.object({
 export const siteInputSchema = z.object({
   name: z.string().trim().min(2, 'Site name must be at least 2 characters').max(100),
 });
+export const organizationInputSchema = z.object({
+  name: z.string().trim().min(2, 'Organization name must be at least 2 characters').max(100),
+});
 export type SiteInput = z.infer<typeof siteInputSchema>;
 
 export const expenseInputSchema = z.object({
@@ -155,9 +158,3 @@ export const payrollGenerateSchema = z.object({
   year: z.number().int().min(2000).max(2100),
 });
 export type PayrollGenerateInput = z.infer<typeof payrollGenerateSchema>;
-
-export const wipeDataSchema = z.object({
-  confirm: z.literal(WIPE_CONFIRMATION, {
-    errorMap: () => ({ message: `Type ${WIPE_CONFIRMATION} to confirm` }),
-  }),
-});

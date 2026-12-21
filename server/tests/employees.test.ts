@@ -62,7 +62,7 @@ describe('employees API', () => {
     expect(put.body.employee.dailyRatePaise).toBe(120000);
     const patch = await agent.patch(`/api/employees/${emp.id}/status`).send({ status: 'INACTIVE' });
     expect(patch.body.employee.status).toBe('INACTIVE');
-    expect((await agent.delete(`/api/employees/${emp.id}`)).status).toBe(403); // only SuperNova can delete
+    expect((await agent.delete(`/api/employees/${emp.id}`)).status).toBe(404); // deactivation is supported, not deletion
     expect((await agent.get(`/api/employees/${emp.id}`)).body.employee.status).toBe('INACTIVE');
   });
 

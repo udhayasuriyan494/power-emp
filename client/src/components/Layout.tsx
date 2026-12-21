@@ -45,8 +45,7 @@ export function Layout() {
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const nav = isAdmin ? ADMIN_NAV : EMPLOYEE_NAV;
-  const sidebarNav = isSuperNova ? [...nav, SUPERNOVA_ITEM] : nav;
+  const sidebarNav = isSuperNova ? [SUPERNOVA_ITEM] : isAdmin ? ADMIN_NAV : EMPLOYEE_NAV;
   // Phones: first four destinations stay in the tab bar, anything beyond goes under "More"
   const [primaryNav, overflowNav] = [sidebarNav.slice(0, 4), sidebarNav.slice(4)];
   const moreActive = overflowNav.some((i) => (i.end ? pathname === i.to : pathname === i.to || pathname.startsWith(`${i.to}/`)));
@@ -89,9 +88,9 @@ export function Layout() {
             <Avatar name={user?.name ?? '?'} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{user?.name}</p>
-              <p className="truncate text-xs text-muted">{roleLabel}</p>
+              <p className="truncate text-xs text-muted">{user?.organization?.name ?? roleLabel}</p>
             </div>
-            {isAdmin && (
+            {(isAdmin || isSuperNova) && (
               <button className="btn btn-ghost min-h-0 p-2" onClick={() => setAccountOpen(true)} aria-label="Account settings" title="Account settings">
                 <Settings className="h-4 w-4" />
               </button>
@@ -114,6 +113,7 @@ export function Layout() {
 
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pb-[calc(7rem+var(--badge-offset,0px))] pt-6 outline-none md:px-8 md:pb-12 md:pt-10">
           <InstallBanner className="mb-5 md:hidden" />
+          {user?.organization && <p className="mb-3 text-sm text-muted md:hidden print:hidden">{user.organization.name}</p>}
           <Outlet />
         </main>
       </div>
@@ -164,7 +164,7 @@ export function Layout() {
               </NavLink>
             </li>
           ))}
-          {isAdmin && (
+          {(isAdmin || isSuperNova) && (
             <li>
               <button
                 type="button"

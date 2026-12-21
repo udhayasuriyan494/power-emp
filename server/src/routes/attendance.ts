@@ -3,9 +3,7 @@ import {
   attendanceBulkSchema,
   attendanceQuerySchema,
   daysInMonth,
-  idSchema,
   isAdminRole,
-  isoDateSchema,
   monthOf,
   monthRange,
   todayISO,
@@ -15,13 +13,13 @@ import {
   type MonthAttendanceResponse,
 } from '@ems/shared';
 import { prisma } from '../db';
-import { badRequest, conflict, notFound } from '../errors';
+import { badRequest, conflict } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { requireAuth, adminOnly, superOnly } from '../middleware/auth';
+import { requireAuth, adminOnly, organizationScope, requireOrganization } from '../middleware/auth';
 import { frozenEmployeeIds } from '../lib/lock';
 
 export const attendanceRouter = Router();
-attendanceRouter.use(requireAuth);
+attendanceRouter.use(requireAuth, requireOrganization);
 
 const toDto = (r: { employeeId: number; date: string; status: string }): AttendanceRecordDto => ({
   employeeId: r.employeeId,
@@ -29,20 +27,23 @@ const toDto = (r: { employeeId: number; date: string; status: string }): Attenda
   status: r.status as AttendanceStatus,
 });
 
-// Admins see everyone; employees are always scoped to their own record.
 attendanceRouter.get(
   '/',
   asyncHandler(async (req, res) => {
     const q = parse(attendanceQuerySchema, req.query);
-    const scopedEmployeeId = isAdminRole(req.user!.role) ? q.employeeId : (req.user!.employeeId ?? -1);
+    const employee = organizationScope(req);
+    const isAdmin = isAdminRole(req.user!.role);
+    const scopedEmployeeId = isAdmin ? q.employeeId : (req.user!.employeeId ?? -1);
+    const visible = { employee, ...(scopedEmployeeId ? { employeeId: scopedEmployeeId } : {}) };
+    const lockIds = isAdmin ? undefined : [req.user!.employeeId ?? -1];
 
     if (q.date) {
       const records = await prisma.attendance.findMany({
-        where: { date: q.date, ...(scopedEmployeeId ? { employeeId: scopedEmployeeId } : {}) },
+        where: { date: q.date, ...visible },
         orderBy: { employeeId: 'asc' },
       });
       const { year, month } = monthOf(q.date);
-      const locked = await frozenEmployeeIds(year, month);
+      const locked = await frozenEmployeeIds(employee.organizationId, year, month, lockIds);
       const body: DayAttendanceResponse = {
         date: q.date,
         records: records.map(toDto),
@@ -53,10 +54,10 @@ attendanceRouter.get(
 
     const { from, to } = monthRange(q.year!, q.month!);
     const records = await prisma.attendance.findMany({
-      where: { date: { gte: from, lte: to }, ...(scopedEmployeeId ? { employeeId: scopedEmployeeId } : {}) },
+      where: { date: { gte: from, lte: to }, ...visible },
       orderBy: [{ employeeId: 'asc' }, { date: 'asc' }],
     });
-    const locked = await frozenEmployeeIds(q.year!, q.month!);
+    const locked = await frozenEmployeeIds(employee.organizationId, q.year!, q.month!, lockIds);
     const body: MonthAttendanceResponse = {
       month: q.month!,
       year: q.year!,
@@ -79,7 +80,10 @@ attendanceRouter.post(
     const byEmployee = new Map(entries.map((e) => [e.employeeId, e.status]));
     const ids = [...byEmployee.keys()];
 
-    const employees = await prisma.employee.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, name: true } });
+    const scope = organizationScope(req);
+    const employees = await prisma.employee.findMany({
+      where: { id: { in: ids }, ...scope }, select: { id: true, status: true },
+    });
     const known = new Map(employees.map((e) => [e.id, e]));
     const unknown = ids.filter((id) => !known.has(id));
     if (unknown.length) throw badRequest('Unknown employee(s)', { employeeIds: unknown });
@@ -89,7 +93,7 @@ attendanceRouter.post(
     }
 
     const { year, month } = monthOf(date);
-    const frozen = await frozenEmployeeIds(year, month, ids);
+    const frozen = await frozenEmployeeIds(scope.organizationId, year, month, ids);
     if (frozen.size) {
       throw conflict('Payroll for this month is locked; attendance can no longer be changed', {
         employeeIds: [...frozen],
@@ -108,19 +112,5 @@ attendanceRouter.post(
     );
 
     res.json({ saved: ids.length, date });
-  }),
-);
-
-// SuperNova only: permanently remove one saved attendance record, even in a locked month.
-attendanceRouter.delete(
-  '/:employeeId/:date',
-  superOnly,
-  asyncHandler(async (req, res) => {
-    const employeeId = parse(idSchema, req.params.employeeId);
-    const date = parse(isoDateSchema, req.params.date);
-    const existing = await prisma.attendance.findUnique({ where: { employeeId_date: { employeeId, date } } });
-    if (!existing) throw notFound('Attendance record not found');
-    await prisma.attendance.delete({ where: { employeeId_date: { employeeId, date } } });
-    res.json({ ok: true });
   }),
 );

@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import type { Role, SessionUser } from '@ems/shared';
+import type { User } from '@prisma/client';
 import { config } from '../config';
 import { prisma } from '../db';
 import { forbidden, unauthorized } from '../errors';
@@ -21,6 +22,17 @@ interface SessionPayload extends jwt.JwtPayload {
 }
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+export function toSessionUser(user: User & { organization: SessionUser['organization'] }): SessionUser {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role as Role,
+    employeeId: user.employeeId,
+    organization: user.organization,
+  };
+}
 
 /**
  * Tokens are short-lived (the idle timeout) and re-issued on every authenticated request,
@@ -66,20 +78,14 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     if (!req.cookies?.[AUTH_COOKIE]) throw unauthorized();
     const session = readSession(req);
     if (!session) throw unauthorized('Session expired, please sign in again');
-    const user = await prisma.user.findUnique({ where: { id: session.userId } });
+    const user = await prisma.user.findUnique({ where: { id: session.userId }, include: { organization: true } });
     if (!user) throw unauthorized('Session expired, please sign in again');
     if ((user.sessionId ?? null) !== session.sessionId) {
       throw unauthorized('You were signed out because this account signed in on another device');
     }
     // Slide the idle window forward
     res.cookie(AUTH_COOKIE, signToken(user.id, user.sessionId, session.sessionStart), cookieOptions());
-    req.user = {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role as Role,
-      employeeId: user.employeeId,
-    };
+    req.user = toSessionUser(user);
     next();
   } catch (err) {
     next(err);
@@ -94,6 +100,20 @@ export const requireRole =
     next();
   };
 
-export const adminOnly = requireRole('ADMIN', 'SUPERNOVA');
-/** Permanent deletion and data wiping are reserved for SuperNova. */
+export const adminOnly = requireRole('ADMIN');
 export const superOnly = requireRole('SUPERNOVA');
+
+export function organizationScope(req: Request): { organizationId: number } {
+  if (!req.user) throw unauthorized();
+  if ((req.user.role !== 'ADMIN' && req.user.role !== 'EMPLOYEE') || !req.user.organization) throw forbidden();
+  return { organizationId: req.user.organization.id };
+}
+
+export function requireOrganization(req: Request, _res: Response, next: NextFunction) {
+  try {
+    organizationScope(req);
+    next();
+  } catch (err) {
+    next(err);
+  }
+}

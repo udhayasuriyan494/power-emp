@@ -10,7 +10,7 @@ import { attendanceRouter } from './routes/attendance';
 import { advancesRouter } from './routes/advances';
 import { payrollRouter } from './routes/payroll';
 import { dashboardRouter } from './routes/dashboard';
-import { supernovaRouter } from './routes/supernova';
+import { organizationsRouter } from './routes/organizations';
 import { adminsRouter } from './routes/admins';
 import { sitesRouter } from './routes/sites';
 import { expensesRouter } from './routes/expenses';
@@ -44,7 +44,7 @@ export function createApp() {
   api.use('/advances', advancesRouter);
   api.use('/payroll', payrollRouter);
   api.use('/dashboard', dashboardRouter);
-  api.use('/supernova', supernovaRouter);
+  api.use('/organizations', organizationsRouter);
   api.use('/admins', adminsRouter);
   api.use('/sites', sitesRouter);
   api.use('/expenses', expensesRouter);

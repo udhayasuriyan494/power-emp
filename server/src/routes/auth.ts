@@ -2,12 +2,12 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 import rateLimit from 'express-rate-limit';
-import { accountUpdateSchema, loginSchema, type SessionUser } from '@ems/shared';
+import { accountUpdateSchema, loginSchema } from '@ems/shared';
 import { prisma } from '../db';
 import { config } from '../config';
 import { badRequest, conflict, unauthorized } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { AUTH_COOKIE, adminOnly, cookieOptions, readSession, requireAuth, signToken } from '../middleware/auth';
+import { AUTH_COOKIE, cookieOptions, readSession, requireAuth, requireRole, signToken, toSessionUser } from '../middleware/auth';
 
 export const authRouter = Router();
 
@@ -29,7 +29,7 @@ authRouter.post(
   loginLimiter,
   asyncHandler(async (req, res) => {
     const { email, password } = parse(loginSchema, req.body);
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({ where: { email }, include: { organization: true } });
     const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
     if (!user || !ok) throw unauthorized('Invalid email or password');
 
@@ -37,14 +37,7 @@ authRouter.post(
     const sessionId = randomUUID();
     await prisma.user.update({ where: { id: user.id }, data: { sessionId } });
     res.cookie(AUTH_COOKIE, signToken(user.id, sessionId), cookieOptions());
-    const body: SessionUser = {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role as SessionUser['role'],
-      employeeId: user.employeeId,
-    };
-    res.json({ user: body });
+    res.json({ user: toSessionUser(user) });
   }),
 );
 
@@ -88,7 +81,7 @@ authRouter.put(
   '/account',
   loginLimiter,
   requireAuth,
-  adminOnly,
+  requireRole('ADMIN', 'SUPERNOVA'),
   asyncHandler(async (req, res) => {
     const { email, currentPassword, newPassword } = parse(accountUpdateSchema, req.body);
     const user = await prisma.user.findUnique({ where: { id: req.user!.id } });

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCheck, Download, FileText, Lock, Receipt, RefreshCw, Trash2, Wallet } from 'lucide-react';
+import { CheckCheck, Download, FileText, Lock, Receipt, RefreshCw, Wallet } from 'lucide-react';
 import { formatINR, monthLabel, monthOf, todayISO, type PayrollDto, type PayrollListResponse } from '@ems/shared';
 import { ApiError, api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -12,7 +12,7 @@ import { Avatar, ConfirmDialog, EmptyState, ErrorState, LoadingRows, MonthPicker
 type Pending = null | 'generate' | 'lock' | 'pay';
 
 export function PayrollPage() {
-  const { isAdmin, isSuperNova } = useAuth();
+  const { isAdmin } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -20,7 +20,6 @@ export function PayrollPage() {
   const month = Number(params.get('month')) || now.month;
   const year = Number(params.get('year')) || now.year;
   const [confirm, setConfirm] = useState<Pending>(null);
-  const [removing, setRemoving] = useState<PayrollDto | 'month' | null>(null);
 
   const payroll = useQuery({
     queryKey: ['payroll', year, month],
@@ -74,20 +73,6 @@ export function PayrollPage() {
       refresh();
     },
     onError,
-  });
-
-  const remove = useMutation({
-    mutationFn: (target: PayrollDto | 'month') =>
-      target === 'month' ? api.delete(`/payroll/month?month=${month}&year=${year}`) : api.delete(`/payroll/${target.id}`),
-    onSuccess: () => {
-      toast.success('Payroll deleted');
-      refresh();
-      setRemoving(null);
-    },
-    onError: (e) => {
-      onError(e);
-      setRemoving(null);
-    },
   });
 
   const exportCsv = useMutation({
@@ -154,11 +139,6 @@ export function PayrollPage() {
               {exportCsv.isPending ? <Spinner /> : <Download className="h-4 w-4" aria-hidden />} Export CSV
             </button>
           )}
-          {isSuperNova && items.length > 0 && (
-            <button className="btn btn-secondary text-absent" onClick={() => setRemoving('month')} disabled={busy || remove.isPending}>
-              <Trash2 className="h-4 w-4" aria-hidden /> Delete month
-            </button>
-          )}
         </div>
       )}
 
@@ -193,7 +173,7 @@ export function PayrollPage() {
             </thead>
             <tbody>
               {items.map((p) => (
-                <PayrollRow key={p.id} p={p} isAdmin={isAdmin} onAction={(action) => single.mutate({ id: p.id, action })} onDelete={isSuperNova ? () => setRemoving(p) : undefined} busy={single.isPending} />
+                <PayrollRow key={p.id} p={p} isAdmin={isAdmin} onAction={(action) => single.mutate({ id: p.id, action })} busy={single.isPending} />
               ))}
             </tbody>
             <tfoot>
@@ -223,27 +203,11 @@ export function PayrollPage() {
         onConfirm={() => (confirm === 'generate' ? generate.mutate() : confirm && bulk.mutate(confirm))}
         onClose={() => setConfirm(null)}
       />
-      <ConfirmDialog
-        open={removing !== null}
-        title={removing === 'month' ? `Delete ${label} payroll?` : 'Delete this payroll?'}
-        message={
-          removing === 'month'
-            ? `All ${items.length} payroll row${items.length === 1 ? '' : 's'} for ${label} will be permanently deleted, whatever their status. Attendance and advances are not affected.`
-            : removing
-              ? `${removing.employee.name}’s ${label} payroll (${removing.status.toLowerCase()}) will be permanently deleted. Attendance and advances are not affected.`
-              : ''
-        }
-        confirmLabel="Delete permanently"
-        danger
-        busy={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing)}
-        onClose={() => setRemoving(null)}
-      />
     </>
   );
 }
 
-function PayrollRow({ p, isAdmin, onAction, onDelete, busy }: { p: PayrollDto; isAdmin: boolean; onAction: (a: 'lock' | 'pay') => void; onDelete?: () => void; busy: boolean }) {
+function PayrollRow({ p, isAdmin, onAction, busy }: { p: PayrollDto; isAdmin: boolean; onAction: (a: 'lock' | 'pay') => void; busy: boolean }) {
   const negative = p.netPaise < 0;
   return (
     <tr>
@@ -280,11 +244,6 @@ function PayrollRow({ p, isAdmin, onAction, onDelete, busy }: { p: PayrollDto; i
           {isAdmin && p.status === 'LOCKED' && (
             <button className="btn btn-ghost btn-sm" onClick={() => onAction('pay')} disabled={busy} aria-label={`Mark ${p.employee.name} as paid`}>
               <Wallet className="h-4 w-4" aria-hidden /> <span className="sm:sr-only">Paid</span>
-            </button>
-          )}
-          {onDelete && (
-            <button className="btn btn-ghost btn-sm text-absent" onClick={onDelete} aria-label={`Delete payroll for ${p.employee.name}`} title="Delete payroll">
-              <Trash2 className="h-4 w-4" aria-hidden /> <span className="sm:sr-only">Delete</span>
             </button>
           )}
         </div>

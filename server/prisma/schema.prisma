@@ -14,12 +14,22 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Organization {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  users     User[]
+  employees Employee[]
+  sites     Site[]
+}
+
 model User {
   id           Int        @id @default(autoincrement())
   email        String     @unique
   passwordHash String
   name         String
-  role         String // ADMIN | EMPLOYEE
+  role         String // SUPERNOVA | ADMIN | EMPLOYEE
+  organizationId Int?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   employeeId   Int?       @unique
   employee     Employee?  @relation(fields: [employeeId], references: [id])
   createdAt    DateTime   @default(now())
@@ -28,11 +38,15 @@ model User {
   advances     Advance[]
   attendance   Attendance[]
   expenses     Expense[]
+
+  @@index([organizationId])
 }
 
 model Employee {
   id             Int          @id @default(autoincrement())
-  empCode        String       @unique
+  empCode        String
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id])
   name           String
   phone          String
   designation    String
@@ -46,7 +60,8 @@ model Employee {
   advances       Advance[]
   payrolls       Payroll[]
 
-  @@index([status])
+  @@unique([organizationId, empCode])
+  @@index([organizationId, status])
 }
 
 model Attendance {
@@ -83,9 +98,13 @@ model Advance {
 
 model Site {
   id        Int       @id @default(autoincrement())
-  name      String    @unique
+  name      String
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id])
   createdAt DateTime  @default(now())
   expenses  Expense[]
+
+  @@unique([organizationId, name])
 }
 
 model Expense {

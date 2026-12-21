@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { prisma } from '../src/db';
 import { ADMIN, EMP_USER, SUPER, app, createAdmin, createEmployee, createEmployeeUser, createSuperNova, loginAgent, resetDb } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loginAgent>>;
@@ -18,8 +17,8 @@ describe('company expenses', () => {
     await createAdmin();
     await createSuperNova();
     admin = await loginAgent(ADMIN);
-    siteA = (await prisma.site.create({ data: { name: 'Main Site' } })).id;
-    siteB = (await prisma.site.create({ data: { name: 'North Yard' } })).id;
+    siteA = (await admin.post('/api/sites').send({ name: 'Main Site' })).body.site.id;
+    siteB = (await admin.post('/api/sites').send({ name: 'North Yard' })).body.site.id;
   });
 
   it('is limited to admin roles', async () => {
@@ -32,7 +31,7 @@ describe('company expenses', () => {
     expect((await employee.post('/api/sites').send({ name: 'Nope' })).status).toBe(403);
     expect((await request(app).get('/api/expenses')).status).toBe(401);
     const nova = await loginAgent(SUPER);
-    expect((await nova.post('/api/expenses').send(expense(siteA))).status).toBe(201);
+    expect((await nova.post('/api/expenses').send(expense(siteA))).status).toBe(403);
   });
 
   it('creates, updates and deletes expenses assigned to any site', async () => {
@@ -86,21 +85,5 @@ describe('company expenses', () => {
     expect((await admin.post('/api/sites').send({ name: 'east block' })).status).toBe(409);
     expect((await admin.post('/api/sites').send({ name: 'x' })).status).toBe(400);
     expect((await admin.get('/api/sites')).body.items.map((s: { name: string }) => s.name)).toEqual(['Main Site', 'North Yard', 'East Block']);
-  });
-
-  it('lets only SuperNova rename and delete sites', async () => {
-    const sup = await loginAgent(SUPER);
-    expect((await admin.put(`/api/sites/${siteA}`).send({ name: 'Renamed' })).status).toBe(403);
-    expect((await admin.delete(`/api/sites/${siteA}`)).status).toBe(403);
-
-    expect((await sup.put(`/api/sites/${siteA}`).send({ name: 'Renamed' })).body.site.name).toBe('Renamed');
-    expect((await sup.put(`/api/sites/${siteA}`).send({ name: 'north yard' })).status).toBe(409);
-    expect((await sup.put(`/api/sites/${siteA}`).send({ name: 'x' })).status).toBe(400);
-    expect((await sup.put('/api/sites/9999').send({ name: 'Ghost' })).status).toBe(404);
-
-    await admin.post('/api/expenses').send(expense(siteB));
-    expect((await sup.delete(`/api/sites/${siteB}`)).status).toBe(409);
-    expect((await sup.delete(`/api/sites/${siteA}`)).status).toBe(200);
-    expect(await prisma.site.count()).toBe(1);
   });
 });
