@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Banknote, CalendarCheck, LayoutDashboard, LogOut, MoreHorizontal, Receipt, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Banknote, CalendarCheck, LayoutDashboard, LogOut, MoreHorizontal, Receipt, Settings, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { Avatar, Modal } from './ui';
+import { AccountForm } from './AccountForm';
 import { InstallBanner, InstallButton } from './InstallButton';
 
 interface NavItem {
@@ -43,6 +44,7 @@ export function Layout() {
   const { user, isAdmin, isSuperNova, logout } = useAuth();
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const nav = isAdmin ? ADMIN_NAV : EMPLOYEE_NAV;
   const sidebarNav = isSuperNova ? [...nav, SUPERNOVA_ITEM] : nav;
   // Phones: first four destinations stay in the tab bar, anything beyond goes under "More"
@@ -89,6 +91,11 @@ export function Layout() {
               <p className="truncate text-sm font-medium">{user?.name}</p>
               <p className="truncate text-xs text-muted">{roleLabel}</p>
             </div>
+            {isAdmin && (
+              <button className="btn btn-ghost min-h-0 p-2" onClick={() => setAccountOpen(true)} aria-label="Account settings" title="Account settings">
+                <Settings className="h-4 w-4" />
+              </button>
+            )}
             <button className="btn btn-ghost min-h-0 p-2" onClick={() => void logout()} aria-label="Sign out" title="Sign out">
               <LogOut className="h-4 w-4" />
             </button>
@@ -157,6 +164,21 @@ export function Layout() {
               </NavLink>
             </li>
           ))}
+          {isAdmin && (
+            <li>
+              <button
+                type="button"
+                className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors hover:bg-sunken"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setAccountOpen(true);
+                }}
+              >
+                <Settings className="h-5 w-5" aria-hidden />
+                Account settings
+              </button>
+            </li>
+          )}
           <li>
             <button
               type="button"
@@ -168,6 +190,9 @@ export function Layout() {
             </button>
           </li>
         </ul>
+      </Modal>
+      <Modal open={accountOpen} onClose={() => setAccountOpen(false)} title="Account settings" description="Change your sign-in email or password.">
+        {accountOpen && <AccountForm onDone={() => setAccountOpen(false)} />}
       </Modal>
     </div>
   );

@@ -73,6 +73,14 @@ export type AdminCreateInput = z.input<typeof adminCreateSchema>;
 export const adminUpdateSchema = adminCreateSchema.extend({ password: passwordSchema.optional() });
 export type AdminUpdateInput = z.input<typeof adminUpdateSchema>;
 
+/** Admins and SuperNova changing their own sign-in details; the current password must be confirmed. */
+export const accountUpdateSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email'),
+  currentPassword: z.string().min(1, 'Enter your current password').max(100),
+  newPassword: passwordSchema.optional(),
+});
+export type AccountUpdateInput = z.input<typeof accountUpdateSchema>;
+
 export const attendanceStatusSchema = z.enum(ATTENDANCE_STATUSES);
 
 export const attendanceQuerySchema = z

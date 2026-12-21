@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { loginSchema } from '@ems/shared';
 import { useAuth } from '../lib/auth';
 import { ApiError } from '../lib/api';
@@ -8,17 +8,14 @@ import { InstallBanner } from '../components/InstallButton';
 
 export function LoginPage() {
   const { user, loading, login } = useAuth();
-  const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
-  if (!loading && user) {
-    const from = (location.state as { from?: string } | null)?.from ?? '/';
-    return <Navigate to={from} replace />;
-  }
+  // Every sign-in starts on the first menu option, not wherever the last session ended
+  if (!loading && user) return <Navigate to="/" replace />;
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();

@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
-import { loginSchema, type SessionUser } from '@ems/shared';
+import { accountUpdateSchema, loginSchema, type SessionUser } from '@ems/shared';
 import { prisma } from '../db';
 import { config } from '../config';
-import { unauthorized } from '../errors';
+import { badRequest, conflict, unauthorized } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { AUTH_COOKIE, cookieOptions, readSession, requireAuth, signToken } from '../middleware/auth';
+import { AUTH_COOKIE, adminOnly, cookieOptions, readSession, requireAuth, signToken } from '../middleware/auth';
 
 export const authRouter = Router();
 
@@ -62,3 +62,27 @@ authRouter.post('/closing', (req, res) => {
 authRouter.get('/me', requireAuth, (req, res) => {
   res.json({ user: req.user });
 });
+
+// Self-service credential change for Admin and SuperNova. The cookie is cleared so the user signs in
+// again with the new credentials.
+authRouter.put(
+  '/account',
+  loginLimiter,
+  requireAuth,
+  adminOnly,
+  asyncHandler(async (req, res) => {
+    const { email, currentPassword, newPassword } = parse(accountUpdateSchema, req.body);
+    const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
+    if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+      throw badRequest('Current password is incorrect', [{ path: 'currentPassword', message: 'Current password is incorrect' }]);
+    }
+    const taken = await prisma.user.findUnique({ where: { email } });
+    if (taken && taken.id !== user.id) throw conflict('That email is already in use');
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { email, ...(newPassword ? { passwordHash: await bcrypt.hash(newPassword, 10) } : {}) },
+    });
+    res.clearCookie(AUTH_COOKIE, cookieOptions());
+    res.json({ ok: true });
+  }),
+);

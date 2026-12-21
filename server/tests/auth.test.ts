@@ -85,4 +85,29 @@ describe('auth API', () => {
     const res = await agent.get('/api/auth/me');
     expect(res.body.user).toMatchObject({ role: 'EMPLOYEE', employeeId: emp.id });
   });
+
+  it('lets admins change their own credentials and signs them out', async () => {
+    const agent = await loginAgent(ADMIN);
+    const put = (body: object) => agent.put('/api/auth/account').send(body);
+    expect((await put({ email: 'new@company.com', currentPassword: 'wrong' })).status).toBe(400);
+    expect((await put({ email: 'bad', currentPassword: ADMIN.password })).status).toBe(400);
+    expect((await put({ email: 'new@company.com', currentPassword: ADMIN.password, newPassword: 'short' })).status).toBe(400);
+
+    const ok = await put({ email: 'New@Company.com', currentPassword: ADMIN.password, newPassword: 'Changed@123' });
+    expect(ok.status).toBe(200);
+    expect(String(ok.headers['set-cookie'])).toContain('ems_token=;');
+    await expect(loginAgent(ADMIN)).rejects.toThrow();
+    await loginAgent({ email: 'new@company.com', password: 'Changed@123' });
+  });
+
+  it('keeps account changes away from employees and duplicate emails', async () => {
+    const emp = await createEmployee();
+    await createEmployeeUser(emp.id);
+    const employee = await loginAgent(EMP_USER);
+    expect((await employee.put('/api/auth/account').send({ email: 'x@company.com', currentPassword: EMP_USER.password })).status).toBe(403);
+    expect((await request(app).put('/api/auth/account').send({})).status).toBe(401);
+    const agent = await loginAgent(ADMIN);
+    const dup = await agent.put('/api/auth/account').send({ email: EMP_USER.email, currentPassword: ADMIN.password });
+    expect(dup.status).toBe(409);
+  });
 });
