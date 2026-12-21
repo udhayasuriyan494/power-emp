@@ -4,6 +4,7 @@ import { loginSchema } from '@ems/shared';
 import { useAuth } from '../lib/auth';
 import { ApiError } from '../lib/api';
 import { Spinner, TextField } from '../components/ui';
+import { InstallBanner } from '../components/InstallButton';
 
 export function LoginPage() {
   const { user, loading, login } = useAuth();
@@ -59,6 +60,7 @@ export function LoginPage() {
 
       <section className="flex items-center justify-center px-5 py-10 safe-top">
         <form onSubmit={onSubmit} noValidate className="reveal w-full max-w-sm space-y-5">
+          <InstallBanner className="lg:hidden" />
           <div className="lg:hidden">
             <img src="/favicon.svg" alt="" className="mb-4 h-12 w-12" width={48} height={48} />
           </div>

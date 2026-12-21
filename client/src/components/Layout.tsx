@@ -2,18 +2,20 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { Banknote, CalendarCheck, LayoutDashboard, LogOut, Receipt, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { Avatar } from './ui';
-import { InstallButton } from './InstallButton';
+import { InstallBanner, InstallButton } from './InstallButton';
 
 interface NavItem {
   to: string;
   label: string;
+  /** Shorter label for the phone tab bar, where six tabs share the width */
+  short?: string;
   icon: LucideIcon;
   end?: boolean;
 }
 
 const ADMIN_NAV: NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/employees', label: 'Employees', icon: Users },
+  { to: '/', label: 'Dashboard', short: 'Home', icon: LayoutDashboard, end: true },
+  { to: '/employees', label: 'Employees', short: 'Staff', icon: Users },
   { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
   { to: '/advances', label: 'Advances', icon: Banknote },
   { to: '/payroll', label: 'Payroll', icon: Receipt },
@@ -96,7 +98,7 @@ export function Layout() {
         <header className="no-print safe-top sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface/90 px-4 py-2.5 backdrop-blur md:hidden">
           <Brand />
           <div className="flex items-center gap-1">
-            <InstallButton label="Install" />
+            <InstallButton label="Install" unlessBanner />
             {isSuperNova && (
               <NavLink
                 to="/supernova"
@@ -113,6 +115,7 @@ export function Layout() {
         </header>
 
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pb-[calc(7rem+var(--badge-offset,0px))] pt-6 outline-none md:px-8 md:pb-12 md:pt-10">
+          <InstallBanner className="mb-5 md:hidden" />
           <Outlet />
         </main>
       </div>
@@ -123,13 +126,13 @@ export function Layout() {
         aria-label="Main"
       >
         <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
-          {nav.map(({ to, label, icon: Icon, end }) => (
+          {nav.map(({ to, label, short, icon: Icon, end }) => (
             <li key={to}>
               <NavLink
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+                  `flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-medium leading-tight transition-colors min-[380px]:text-[11px] ${
                     isActive ? 'text-brand-strong' : 'text-muted'
                   }`
                 }
@@ -139,7 +142,10 @@ export function Layout() {
                     <span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${isActive ? 'bg-brand-soft' : ''}`}>
                       <Icon className="h-5 w-5" aria-hidden />
                     </span>
-                    {label}
+                    <span className="max-w-full truncate" aria-hidden>
+                      {short ?? label}
+                    </span>
+                    <span className="sr-only">{label}</span>
                   </>
                 )}
               </NavLink>

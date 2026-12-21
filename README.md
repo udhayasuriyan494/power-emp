@@ -60,10 +60,10 @@ Open <http://localhost:5173> and sign in.
 **Installing as an app** requires HTTPS (or `localhost`), so for a real install:
 
 - Deploy behind HTTPS (set `COOKIE_SECURE="true"`), build the client (`npm run build`) and run `npm start`; or tunnel it with a tool such as `ngrok`/`cloudflared`.
-- **Android / Chrome / Edge:** tap the **Install** button in the header (or the browser menu → *Install app*).
-- **iPhone / Safari:** tap **Install** in the header for step-by-step instructions (Share → **Add to Home Screen**).
+- **Android / Chrome / Edge:** a dismissible **Install Ledger** banner (also on the login page) and an **Install** button open the browser's install prompt; if the browser doesn't offer one, a short dialog shows the menu steps.
+- **iPhone / Safari:** the same banner/button opens step-by-step instructions (Share → **Add to Home Screen**).
 
-The Install button is hidden when the app is already installed (running in standalone mode, or the browser reported `appinstalled`) and on browsers that cannot install it.
+The install prompts are hidden when the app is already installed (running in standalone mode, or the browser reported `appinstalled`) and on desktop browsers that can't install it. New deployments reach installed copies automatically: the service worker is versioned and the app reloads once when a new one takes over.
 
 The app ships a web manifest (with Mark Attendance / Add Advance shortcuts), maskable icons and a small service worker that caches only the app shell — API data is never cached.
 

@@ -131,6 +131,9 @@
     .stack-table td { @apply flex items-center justify-between gap-4 border-b border-line/60 py-2.5 text-right last:border-b-0; }
     .stack-table td[data-label]::before { content: attr(data-label); @apply text-left text-xs font-semibold uppercase tracking-wider text-muted; }
     .stack-table .right { text-align: right; }
+    .stack-table td { min-width: 0; overflow-wrap: anywhere; }
+    .stack-table td > div { flex-wrap: wrap; }
+    .stack-table td:not([data-label]) { justify-content: flex-end; }
   }
 
   dialog.modal {

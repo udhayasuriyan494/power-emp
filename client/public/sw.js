@@ -1,6 +1,6 @@
 /* Minimal service worker: caches the app shell so the installed app opens instantly.
    API calls are never cached (always live payroll data). */
-const CACHE = 'ledger-shell-v1';
+const CACHE = 'ledger-shell-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {

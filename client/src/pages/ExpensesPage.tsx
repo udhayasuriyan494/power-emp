@@ -163,26 +163,30 @@ export function ExpensesPage() {
         />
       ) : (
         <>
-          <div className="card mb-4 grid gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-[1fr_1fr_1fr_1fr_1.2fr_auto] lg:items-end">
-            <SelectField label="Site" value={siteId} onChange={(e) => chooseSite(e.target.value)}>
-              <option value={ALL_SITES}>All sites</option>
-              {siteList.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">All categories</option>
-              {EXPENSE_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY_LABEL[c]}
-                </option>
-              ))}
-            </SelectField>
+          <div className="card mb-4 grid grid-cols-2 gap-3 p-3 sm:p-4 lg:grid-cols-[1fr_1fr_1fr_1fr_1.2fr_auto] lg:items-end">
+            <div className="col-span-2 lg:col-span-1">
+              <SelectField label="Site" value={siteId} onChange={(e) => chooseSite(e.target.value)}>
+                <option value={ALL_SITES}>All sites</option>
+                {siteList.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+            <div className="col-span-2 lg:col-span-1">
+              <SelectField label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
+                <option value="">All categories</option>
+                {EXPENSE_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {CATEGORY_LABEL[c]}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
             <TextField label="From" type="date" value={from} max={to && to < today ? to : today} onChange={(e) => setFrom(e.target.value)} />
             <TextField label="To" type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} />
-            <div>
+            <div className="col-span-2 lg:col-span-1">
               <label htmlFor="expense-search" className="field-label">
                 Search
               </label>
@@ -199,7 +203,7 @@ export function ExpensesPage() {
               </div>
             </div>
             {extraFilters && (
-              <button className="btn btn-ghost" onClick={clearFilters}>
+              <button className="btn btn-ghost col-span-2 lg:col-span-1" onClick={clearFilters}>
                 Clear
               </button>
             )}

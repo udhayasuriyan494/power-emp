@@ -102,22 +102,24 @@ export function AdvancesPage() {
         }
       />
 
-      <div className="card mb-4 grid gap-3 p-3 sm:p-4 md:grid-cols-[1fr_1fr_1fr_auto] md:items-end">
+      <div className="card mb-4 grid grid-cols-2 gap-3 p-3 sm:p-4 md:grid-cols-[1fr_1fr_1fr_auto] md:items-end">
         {isAdmin && (
-          <SelectField label="Employee" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-            <option value="">All employees</option>
-            {(employees.data?.items ?? []).map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name} ({e.empCode})
-              </option>
-            ))}
-          </SelectField>
+          <div className="col-span-2 md:col-span-1">
+            <SelectField label="Employee" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+              <option value="">All employees</option>
+              {(employees.data?.items ?? []).map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name} ({e.empCode})
+                </option>
+              ))}
+            </SelectField>
+          </div>
         )}
         <TextField label="From" type="date" value={from} max={to && to < today ? to : today} onChange={(e) => setFrom(e.target.value)} />
         <TextField label="To" type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} />
         {filtered && (
           <button
-            className="btn btn-ghost"
+            className="btn btn-ghost col-span-2 md:col-span-1"
             onClick={() => {
               setEmployeeId('');
               setFrom('');
