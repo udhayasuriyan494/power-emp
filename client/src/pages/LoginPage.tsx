@@ -58,7 +58,7 @@ export function LoginPage() {
         </div>
       </section>
 
-      <section className="flex items-center justify-center px-5 py-10 safe-top">
+      <section className="flex items-center justify-center px-5 pb-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
         <form onSubmit={onSubmit} noValidate className="reveal w-full max-w-sm space-y-5">
           <InstallBanner className="lg:hidden" />
           <div className="lg:hidden">

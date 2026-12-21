@@ -151,7 +151,6 @@
   .safe-bottom { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
   /* Bottom tab bar: reserve a strip under the tabs for Netlify's free-plan badge (--badge-offset is set at runtime) */
   .tabbar-pad { padding-bottom: max(0.5rem, env(safe-area-inset-bottom), var(--badge-offset, 0px)); }
-  .safe-top { padding-top: env(safe-area-inset-top); }
   .reveal { animation: rise 480ms cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(var(--i, 0) * 55ms); }
 }
 

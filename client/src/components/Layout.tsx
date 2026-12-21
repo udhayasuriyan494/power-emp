@@ -98,7 +98,7 @@ export function Layout() {
 
       <div className="min-w-0">
         {/* Mobile top bar */}
-        <header className="no-print safe-top sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface/90 px-4 py-2.5 backdrop-blur md:hidden">
+        <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface/90 px-4 pb-3 pt-[calc(0.875rem+env(safe-area-inset-top))] backdrop-blur md:hidden">
           <Brand />
           <div className="flex items-center gap-1">
             <InstallButton label="Install" unlessBanner />

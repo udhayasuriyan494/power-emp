@@ -9,7 +9,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
-import { AlertTriangle, ChevronLeft, ChevronRight, Inbox, Loader2, X } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Eye, EyeOff, Inbox, Loader2, X } from 'lucide-react';
 import { monthLabel, paiseToInputValue, rupeesToPaise } from '@ems/shared';
 import { ApiError } from '../lib/api';
 
@@ -229,12 +229,31 @@ export function FieldShell({ label, error, hint, children }: FieldShellProps) {
 type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string };
 
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { label, error, hint, className = '', ...props },
+  { label, error, hint, className = '', type, ...props },
   ref,
 ) {
+  const [revealed, setRevealed] = useState(false);
+  const isPassword = type === 'password';
   return (
     <FieldShell label={label} error={error} hint={hint}>
-      {(a11y) => <input ref={ref} className={`field ${className}`} {...a11y} {...props} />}
+      {(a11y) =>
+        isPassword ? (
+          <div className="relative">
+            <input ref={ref} className={`field pr-12 ${className}`} type={revealed ? 'text' : 'password'} {...a11y} {...props} />
+            <button
+              type="button"
+              className="absolute right-1 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-muted hover:text-ink"
+              onClick={() => setRevealed((v) => !v)}
+              aria-label={revealed ? 'Hide password' : 'Show password'}
+              aria-pressed={revealed}
+            >
+              {revealed ? <EyeOff className="h-5 w-5" aria-hidden /> : <Eye className="h-5 w-5" aria-hidden />}
+            </button>
+          </div>
+        ) : (
+          <input ref={ref} className={`field ${className}`} type={type} {...a11y} {...props} />
+        )
+      }
     </FieldShell>
   );
 });
