@@ -87,4 +87,20 @@ describe('company expenses', () => {
     expect((await admin.post('/api/sites').send({ name: 'x' })).status).toBe(400);
     expect((await admin.get('/api/sites')).body.items.map((s: { name: string }) => s.name)).toEqual(['Main Site', 'North Yard', 'East Block']);
   });
+
+  it('lets only SuperNova rename and delete sites', async () => {
+    const sup = await loginAgent(SUPER);
+    expect((await admin.put(`/api/sites/${siteA}`).send({ name: 'Renamed' })).status).toBe(403);
+    expect((await admin.delete(`/api/sites/${siteA}`)).status).toBe(403);
+
+    expect((await sup.put(`/api/sites/${siteA}`).send({ name: 'Renamed' })).body.site.name).toBe('Renamed');
+    expect((await sup.put(`/api/sites/${siteA}`).send({ name: 'north yard' })).status).toBe(409);
+    expect((await sup.put(`/api/sites/${siteA}`).send({ name: 'x' })).status).toBe(400);
+    expect((await sup.put('/api/sites/9999').send({ name: 'Ghost' })).status).toBe(404);
+
+    await admin.post('/api/expenses').send(expense(siteB));
+    expect((await sup.delete(`/api/sites/${siteB}`)).status).toBe(409);
+    expect((await sup.delete(`/api/sites/${siteA}`)).status).toBe(200);
+    expect(await prisma.site.count()).toBe(1);
+  });
 });

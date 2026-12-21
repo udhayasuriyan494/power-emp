@@ -107,7 +107,7 @@
 
   /* Responsive table: sticky headers on wide containers, stacked cards on narrow ones */
   .table-wrap {
-    @apply card overflow-auto;
+    @apply card relative overflow-auto;
     container-type: inline-size;
     max-inline-size: 100%;
   }

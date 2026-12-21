@@ -6,6 +6,7 @@ import { ApiError, api } from '../lib/api';
 import { useToast } from '../lib/toast';
 import { ErrorState, Modal, PageHeader, Skeleton, Spinner } from '../components/ui';
 import { AdminManagement } from './AdminManagement';
+import { SitesManagement } from './SitesManagement';
 
 const LABELS: Array<{ key: keyof DataStats; label: string }> = [
   { key: 'employees', label: 'Employees' },
@@ -52,6 +53,7 @@ export function SuperNovaPage() {
       )}
 
       <AdminManagement />
+      <SitesManagement />
 
       <section className="mt-8 rounded-2xl border border-absent/40 bg-absent-soft/40 p-5 sm:p-6" aria-labelledby="danger-title">
         <div className="flex items-start gap-3">
