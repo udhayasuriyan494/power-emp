@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Banknote, CalendarCheck, LayoutDashboard, LogOut, MoreHorizontal, Receipt, Settings, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../lib/auth';
-import { Avatar, Modal } from './ui';
+import { Avatar, ConfirmDialog, Modal } from './ui';
 import { AccountForm } from './AccountForm';
 import { InstallBanner, InstallButton } from './InstallButton';
 
@@ -45,6 +45,31 @@ export function Layout() {
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [exitOpen, setExitOpen] = useState(false);
+  const [exiting, setExiting] = useState(false);
+
+  // On phones, pressing Back from the home screen asks before leaving instead of exiting silently
+  useEffect(() => {
+    if (pathname !== '/' || !window.matchMedia('(pointer: coarse)').matches) return;
+    const guard = () => window.history.pushState({ ...(window.history.state as object | null), exitGuard: true }, '');
+    if (!(window.history.state as { exitGuard?: boolean } | null)?.exitGuard) guard();
+    const onPop = () => {
+      if (window.location.pathname === '/' && !(window.history.state as { exitGuard?: boolean } | null)?.exitGuard) {
+        guard();
+        setExitOpen(true);
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [pathname]);
+
+  const exitApp = async () => {
+    setExiting(true);
+    await logout();
+    window.close();
+    // Browsers only allow close() for script-opened windows; fall back to the login screen
+    window.location.replace('/login');
+  };
   const sidebarNav = isSuperNova ? [...ADMIN_NAV, SUPERNOVA_ITEM] : isAdmin ? ADMIN_NAV : EMPLOYEE_NAV;
   // Phones: first four destinations stay in the tab bar, anything beyond goes under "More"
   const [primaryNav, overflowNav] = [sidebarNav.slice(0, 4), sidebarNav.slice(4)];
@@ -194,6 +219,16 @@ export function Layout() {
       <Modal open={accountOpen} onClose={() => setAccountOpen(false)} title="Account settings" description="Change your sign-in email or password.">
         {accountOpen && <AccountForm onDone={() => setAccountOpen(false)} />}
       </Modal>
+      <ConfirmDialog
+        open={exitOpen}
+        title="Exit the app?"
+        message="You will be signed out and the app will close."
+        confirmLabel="Yes, exit"
+        danger
+        busy={exiting}
+        onConfirm={() => void exitApp()}
+        onClose={() => setExitOpen(false)}
+      />
     </div>
   );
 }
