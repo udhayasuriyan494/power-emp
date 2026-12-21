@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Banknote, CalendarCheck, LayoutDashboard, LogOut, MoreHorizontal, Receipt, Settings, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Banknote, CalendarCheck, LayoutDashboard, LogOut, MoreHorizontal, Receipt, RotateCw, Settings, Sparkles, Tractor, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { Avatar, ConfirmDialog, Modal } from './ui';
 import { AccountForm } from './AccountForm';
@@ -20,6 +20,7 @@ const ADMIN_NAV: NavItem[] = [
   { to: '/advances', label: 'Advances', icon: Banknote },
   { to: '/payroll', label: 'Payroll', icon: Receipt },
   { to: '/expenses', label: 'Expenses', icon: Wallet },
+  { to: '/machinery', label: 'Machinery Rental', icon: Tractor },
 ];
 
 const EMPLOYEE_NAV: NavItem[] = [
@@ -139,6 +140,10 @@ export function Layout() {
         <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface/90 px-4 pb-3 pt-[calc(0.875rem+env(safe-area-inset-top))] backdrop-blur md:hidden">
           <Brand />
           <div className="flex items-center gap-1">
+            {/* Phones narrower than a Samsung S24+ (412px) get a manual refresh */}
+            <button type="button" className="btn btn-ghost min-h-0 p-2 min-[413px]:hidden" onClick={() => window.location.reload()} aria-label="Refresh" title="Refresh">
+              <RotateCw className="h-5 w-5" aria-hidden />
+            </button>
             <InstallButton label="Install" unlessBanner />
           </div>
         </header>

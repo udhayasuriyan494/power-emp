@@ -45,7 +45,7 @@ attendanceRouter.get(
         orderBy: { employeeId: 'asc' },
       });
       const { year, month } = monthOf(q.date);
-      const locked = await frozenEmployeeIds(employee.organizationId, year, month, lockIds);
+      const locked = await frozenEmployeeIds(employee.organizationId, year, month, lockIds, q.date);
       const body: DayAttendanceResponse = {
         date: q.date,
         records: records.map(toDto),
@@ -95,7 +95,7 @@ attendanceRouter.post(
     }
 
     const { year, month } = monthOf(date);
-    const frozen = await frozenEmployeeIds(scope.organizationId, year, month, ids);
+    const frozen = await frozenEmployeeIds(scope.organizationId, year, month, ids, date);
     if (frozen.size && req.user!.role !== 'SUPERNOVA') {
       throw conflict('Payroll for this month is locked; attendance can no longer be changed', {
         employeeIds: [...frozen],

@@ -45,6 +45,31 @@ export function nextMonth(year: number, month: number): { year: number; month: n
   return month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
 }
 
+export interface PayPeriod {
+  /** 1-based position within the month */
+  index: number;
+  from: string;
+  to: string;
+}
+
+/**
+ * Pay periods inside a month. Monthly staff (cycleDays null/0) have one period; staff paid every
+ * N days get consecutive N-day blocks from the 1st, the last block ending on the month's last day.
+ */
+export function payPeriods(year: number, month: number, cycleDays: number | null | undefined): PayPeriod[] {
+  const last = daysInMonth(year, month);
+  if (!cycleDays) return [{ index: 1, from: toISODate(year, month, 1), to: toISODate(year, month, last) }];
+  const periods: PayPeriod[] = [];
+  let start = 1;
+  while (start <= last) {
+    let end = Math.min(start + cycleDays - 1, last);
+    if (last - end === 1) end = last; // a single leftover day (the 31st) joins the final block
+    periods.push({ index: periods.length + 1, from: toISODate(year, month, start), to: toISODate(year, month, end) });
+    start = end + 1;
+  }
+  return periods;
+}
+
 export function monthOf(isoDate: string): { year: number; month: number } {
   return { year: Number(isoDate.slice(0, 4)), month: Number(isoDate.slice(5, 7)) };
 }

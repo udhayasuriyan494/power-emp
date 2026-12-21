@@ -11,6 +11,7 @@ export const EMP_USER = { email: 'emp1@company.com', password: 'Employee@123' };
 export const DEFAULT_ORG_ID = 1;
 
 export async function resetDb() {
+  await prisma.machineryRental.deleteMany();
   await prisma.expense.deleteMany();
   await prisma.site.deleteMany();
   await prisma.payroll.deleteMany();

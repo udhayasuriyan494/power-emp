@@ -36,6 +36,12 @@ export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export const PAYROLL_STATUSES = ['DRAFT', 'LOCKED', 'PAID'] as const;
 export type PayrollStatus = (typeof PAYROLL_STATUSES)[number];
 
+/** Optional pay cycles (in days) for employees who are paid more often than monthly. */
+export const PAY_CYCLE_DAYS = [10, 15, 20] as const;
+
+export const RENTAL_UNITS = ['HOUR', 'DAY'] as const;
+export type RentalUnit = (typeof RENTAL_UNITS)[number];
+
 /** Locked and paid payrolls freeze attendance and advances. */
 export const FROZEN_PAYROLL_STATUSES: readonly PayrollStatus[] = ['LOCKED', 'PAID'];
 

@@ -20,6 +20,7 @@ model Organization {
   users     User[]
   employees Employee[]
   sites     Site[]
+  machineryRentals MachineryRental[]
 }
 
 model User {
@@ -52,6 +53,7 @@ model Employee {
   designation    String
   joinDate       String
   dailyRatePaise Int
+  payCycleDays   Int? // null = paid monthly; 10 | 15 | 20 = paid every N days
   status         String       @default("ACTIVE") // ACTIVE | INACTIVE
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
@@ -130,6 +132,9 @@ model Payroll {
   employee               Employee  @relation(fields: [employeeId], references: [id])
   month                  Int
   year                   Int
+  periodIndex            Int       @default(1) // 1-based pay period within the month
+  periodFrom             String? // null = whole month
+  periodTo               String?
   presentCount           Int
   halfDayCount           Int
   absentCount            Int
@@ -145,6 +150,31 @@ model Payroll {
   lockedAt               DateTime?
   paidAt                 DateTime?
 
-  @@unique([employeeId, year, month])
+  @@unique([employeeId, year, month, periodIndex])
   @@index([year, month])
+}
+
+model MachineryRental {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  billNo         String
+  machine        String
+  party          String
+  partyPhone     String?
+  location       String?
+  unit           String // HOUR | DAY
+  ratePaise      Int
+  quantity       Float
+  amountPaise    Int
+  paidPaise      Int          @default(0)
+  startDate      String // YYYY-MM-DD
+  endDate        String?
+  notes          String?
+  createdById    Int
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, billNo])
+  @@index([organizationId, startDate])
 }

@@ -14,6 +14,7 @@ import { organizationsRouter } from './routes/organizations';
 import { adminsRouter } from './routes/admins';
 import { sitesRouter } from './routes/sites';
 import { expensesRouter } from './routes/expenses';
+import { machineryRouter } from './routes/machinery';
 import { errorHandler, notFoundHandler } from './middleware/common';
 
 export function createApp() {
@@ -48,6 +49,7 @@ export function createApp() {
   api.use('/admins', adminsRouter);
   api.use('/sites', sitesRouter);
   api.use('/expenses', expensesRouter);
+  api.use('/machinery', machineryRouter);
   api.use(notFoundHandler);
   app.use('/api', api);
 

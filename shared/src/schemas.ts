@@ -3,7 +3,9 @@ import {
   ATTENDANCE_STATUSES,
   EMPLOYEE_STATUSES,
   EXPENSE_CATEGORIES,
+  PAY_CYCLE_DAYS,
   PAYMENT_MODES,
+  RENTAL_UNITS,
 } from './constants';
 import { isValidISODate, todayISO } from './dates';
 
@@ -38,6 +40,13 @@ export const employeeInputSchema = z.object({
   designation: z.string().trim().min(1, 'Designation is required').max(100),
   joinDate: isoDateSchema,
   dailyRatePaise: paiseSchema,
+  // null/omitted = paid monthly; 10, 15 or 20 = paid every that many days
+  payCycleDays: z
+    .number()
+    .int()
+    .nullish()
+    .refine((v) => v == null || (PAY_CYCLE_DAYS as readonly number[]).includes(v), 'Choose monthly, 10, 15 or 20 days')
+    .transform((v) => v ?? null),
 });
 export type EmployeeInput = z.infer<typeof employeeInputSchema>;
 
@@ -160,3 +169,33 @@ export const payrollGenerateSchema = z.object({
   year: z.number().int().min(2000).max(2100),
 });
 export type PayrollGenerateInput = z.infer<typeof payrollGenerateSchema>;
+
+export const machineryRentalInputSchema = z
+  .object({
+    machine: z.string().trim().min(2, 'Machine name must be at least 2 characters').max(100),
+    party: z.string().trim().min(2, 'Customer name must be at least 2 characters').max(100),
+    partyPhone: z.string().trim().max(20).nullish().transform((v) => (v ? v : null)),
+    location: z.string().trim().max(150).nullish().transform((v) => (v ? v : null)),
+    unit: z.enum(RENTAL_UNITS),
+    ratePaise: paiseSchema,
+    quantity: z
+      .number({ invalid_type_error: 'Enter the hours/days used', required_error: 'Enter the hours/days used' })
+      .positive('Quantity must be greater than 0')
+      .max(100000)
+      .refine((q) => Math.abs(q * 100 - Math.round(q * 100)) < 1e-6, 'Use at most 2 decimal places'),
+    startDate: isoDateSchema,
+    endDate: isoDateSchema.nullish().transform((v) => (v ? v : null)),
+    notes: z.string().trim().max(500).nullish().transform((v) => (v ? v : null)),
+    organizationId: z.number().int().positive().optional(),
+  })
+  .refine((v) => !v.endDate || v.endDate >= v.startDate, { message: 'End date cannot be before the start date', path: ['endDate'] });
+export type MachineryRentalInput = z.input<typeof machineryRentalInputSchema>;
+
+export const machineryPaymentSchema = z.object({ amountPaise: paiseSchema });
+
+export const machineryListQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  from: isoDateSchema.optional(),
+  to: isoDateSchema.optional(),
+  payment: z.enum(['PAID', 'PARTIAL', 'UNPAID']).optional(),
+});

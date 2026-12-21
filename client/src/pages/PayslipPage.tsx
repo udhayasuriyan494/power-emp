@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Printer } from 'lucide-react';
-import { formatINR, monthLabel, monthRange, type PayslipResponse } from '@ems/shared';
+import { formatINR, monthLabel, type PayslipResponse } from '@ems/shared';
 import { api } from '../lib/api';
 import { formatDate, formatDays } from '../lib/format';
 import { ErrorState, LoadingRows, StatusChip } from '../components/ui';
@@ -17,7 +17,7 @@ export function PayslipPage() {
   if (slip.isError) return <ErrorState error={slip.error} onRetry={() => void slip.refetch()} />;
 
   const { company, payroll: p, employee: e, advances } = slip.data!;
-  const period = monthRange(p.year, p.month);
+  const period = { from: p.periodFrom, to: p.periodTo };
   const negative = p.netPaise < 0;
 
   return (

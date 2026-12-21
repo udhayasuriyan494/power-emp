@@ -6,6 +6,7 @@ import {
   employeeCreateSchema,
   employeeInputSchema,
   formatINR,
+  PAY_CYCLE_DAYS,
   todayISO,
   type EmployeeDto,
   type EmployeeStatus,
@@ -191,6 +192,7 @@ export function EmployeesPage() {
                   <td data-label="Joined">{formatDate(e.joinDate)}</td>
                   <td data-label="Daily rate" className="num right">
                     {formatINR(e.dailyRatePaise)}
+                    {e.payCycleDays ? <span className="block text-xs font-normal text-muted">paid every {e.payCycleDays} days</span> : null}
                   </td>
                   <td data-label="Status">
                     <StatusChip status={e.status} />
@@ -272,6 +274,7 @@ function EmployeeForm({ employee, onDone }: { employee: EmployeeDto | null; onDo
   const [designation, setDesignation] = useState(employee?.designation ?? '');
   const [joinDate, setJoinDate] = useState(employee?.joinDate ?? todayISO());
   const [rate, setRate] = useState<number | null>(employee?.dailyRatePaise ?? null);
+  const [payCycle, setPayCycle] = useState(employee?.payCycleDays ? String(employee.payCycleDays) : '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [organizationId, setOrganizationId] = useState('');
   const organizations = useQuery({ queryKey: ['organizations'], queryFn: () => api.get<{ items: OrganizationDto[] }>('/organizations'), enabled: isSuperNova && !employee });
@@ -291,7 +294,7 @@ function EmployeeForm({ employee, onDone }: { employee: EmployeeDto | null; onDo
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const payload = { name, phone, designation, joinDate, dailyRatePaise: rate ?? 0, ...(isSuperNova && !employee ? { organizationId: organizationId ? Number(organizationId) : undefined } : {}) };
+    const payload = { name, phone, designation, joinDate, dailyRatePaise: rate ?? 0, payCycleDays: payCycle ? Number(payCycle) : null, ...(isSuperNova && !employee ? { organizationId: organizationId ? Number(organizationId) : undefined } : {}) };
     if (isSuperNova && !employee && !organizationId) {
       setErrors({ organizationId: 'Choose an organization' });
       return;
@@ -321,6 +324,10 @@ function EmployeeForm({ employee, onDone }: { employee: EmployeeDto | null; onDo
         <TextField label="Join date" name="joinDate" type="date" value={joinDate} onChange={(e) => setJoinDate(e.target.value)} error={errors.joinDate} required />
         <MoneyField label="Daily rate" valuePaise={rate} onChange={setRate} error={errors.dailyRatePaise} required />
       </div>
+      <SelectField label="Payment cycle" value={payCycle} onChange={(e) => setPayCycle(e.target.value)} error={errors.payCycleDays} hint="How often payroll is generated and paid for this employee.">
+        <option value="">Monthly</option>
+        {PAY_CYCLE_DAYS.map((d) => <option key={d} value={d}>Every {d} days</option>)}
+      </SelectField>
       <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
         <button type="button" className="btn btn-secondary" onClick={onDone}>
           Cancel

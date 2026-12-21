@@ -32,6 +32,7 @@ organizationsRouter.delete('/:id', asyncHandler(async (req, res) => {
     const users = await tx.user.findMany({ where: { organizationId: id, role: { not: 'SUPERNOVA' } }, select: { id: true } });
     await deleteEmployeeRecords(tx, employees.map((e) => e.id));
     await tx.expense.deleteMany({ where: { site: { organizationId: id } } });
+    await tx.machineryRental.deleteMany({ where: { organizationId: id } });
     await detachUsers(tx, users.map((u) => u.id), req.user!.id);
     await tx.user.updateMany({ where: { organizationId: id, role: 'SUPERNOVA' }, data: { organizationId: null } });
     await tx.user.deleteMany({ where: { organizationId: id, role: { not: 'SUPERNOVA' } } });

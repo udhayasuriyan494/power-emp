@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCheck, Download, FileText, Lock, Receipt, RefreshCw, Wallet } from 'lucide-react';
-import { formatINR, monthLabel, monthOf, todayISO, type PayrollDto, type PayrollListResponse } from '@ems/shared';
+import { formatINR, monthLabel, monthOf, monthRange, todayISO, type PayrollDto, type PayrollListResponse } from '@ems/shared';
 import { ApiError, api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { formatDays } from '../lib/format';
+import { formatDate, formatDays } from '../lib/format';
 import { useToast } from '../lib/toast';
 import { Avatar, ConfirmDialog, EmptyState, ErrorState, LoadingRows, MonthPicker, PageHeader, Spinner, StatusChip } from '../components/ui';
 
@@ -223,6 +223,8 @@ export function PayrollPage() {
 
 function PayrollRow({ p, isAdmin, isSuperNova, onDelete, onRecalculate, onAction, busy }: { p: PayrollDto; isAdmin: boolean; isSuperNova: boolean; onDelete: () => void; onRecalculate: () => void; onAction: (a: 'lock' | 'pay') => void; busy: boolean }) {
   const negative = p.netPaise < 0;
+  const whole = monthRange(p.year, p.month);
+  const partial = p.periodFrom !== whole.from || p.periodTo !== whole.to;
   return (
     <tr>
       <th scope="row">
@@ -231,6 +233,7 @@ function PayrollRow({ p, isAdmin, isSuperNova, onDelete, onRecalculate, onAction
           <div className="min-w-0 text-left">
             <p className="truncate font-medium">{p.employee.name}</p>
             <p className="num text-xs font-normal text-muted">{p.employee.empCode}{isSuperNova && p.employee.organization ? ` · ${p.employee.organization.name}` : ''}</p>
+            {partial && <p className="text-xs font-normal text-muted">{formatDate(p.periodFrom)} – {formatDate(p.periodTo)}</p>}
           </div>
         </div>
       </th>

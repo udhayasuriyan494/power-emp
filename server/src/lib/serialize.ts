@@ -1,5 +1,6 @@
 import type { Advance, Employee, Expense, Site } from '@prisma/client';
 import type { AdvanceDto, EmployeeDto, EmployeeRef, ExpenseDto, OrganizationDto, PayrollDto, SiteDto } from '@ems/shared';
+import { monthRange } from '@ems/shared';
 import type { EmployeeStatus, ExpenseCategory, PaymentMode, PayrollStatus } from '@ems/shared';
 
 type WithOrganization = { organization?: OrganizationDto };
@@ -26,6 +27,7 @@ export const toEmployeeDto = (e: Employee & WithOrganization, hasLogin?: boolean
   designation: e.designation,
   joinDate: e.joinDate,
   dailyRatePaise: e.dailyRatePaise,
+  payCycleDays: e.payCycleDays,
   status: e.status as EmployeeStatus,
   ...(e.organization ? { organization: e.organization } : {}),
   ...(hasLogin === undefined ? {} : { hasLogin }),
@@ -60,6 +62,9 @@ export interface PayrollRow {
   employee: Pick<Employee, 'id' | 'empCode' | 'name'> & WithOrganization;
   month: number;
   year: number;
+  periodIndex: number;
+  periodFrom: string | null;
+  periodTo: string | null;
   presentCount: number;
   halfDayCount: number;
   absentCount: number;
@@ -82,6 +87,9 @@ export const toPayrollDto = (p: PayrollRow): PayrollDto => ({
   employee: toEmployeeRef(p.employee),
   month: p.month,
   year: p.year,
+  periodIndex: p.periodIndex,
+  periodFrom: p.periodFrom ?? monthRange(p.year, p.month).from,
+  periodTo: p.periodTo ?? monthRange(p.year, p.month).to,
   presentCount: p.presentCount,
   halfDayCount: p.halfDayCount,
   absentCount: p.absentCount,

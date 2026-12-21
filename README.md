@@ -73,6 +73,9 @@ The app ships a web manifest (with Mark Attendance / Add Advance shortcuts), mas
 - **Attendance** — pick a date, mark everyone Present / Half day / Absent, *Mark all Present*, bulk upsert. Future dates are blocked; locked months are blocked for admins. Monthly grid with colour codes and per-employee totals.
 - **Advances** — add/edit/delete (blocked for admins once that month is locked), filter by employee and date range with a running total, per-employee ledger with a running balance. Advances cannot be dated in the future (enforced in the date pickers, the shared validation and the API).
 - **Payroll** — generate for any past/current month, regenerate drafts, lock → pay, totals row, printable payslip (browser *Print → Save as PDF*), CSV export.
+- **Pay cycles** — each employee can be paid monthly (default) or every 10, 15 or 20 days. Payroll is generated per period (e.g. every 15 days gives 1–15 and 16–end of month), with attendance, advances and carry-forward calculated for that period; a trailing single day merges into the previous period.
+- **Machinery Rental** — Admin tab to record rentals (machine, customer, date, quantity × rate per hour/day/trip/month), auto bill numbers (`MR-0001`), part payments with a running balance, filters and a printable bill on the same tab.
+- **Mobile Refresh** — screens narrower than 413px (below Samsung S24+) show a Refresh button in the header.
 - **Dashboard** — active employees, present today, advances this month, payroll status, quick actions.
 - **Organizations and roles** — admins share records with other admins in the same organization. They cannot see or change another organization's employees, attendance, advances, payroll, sites or expenses. Employees are read-only and see only their own attendance, advances and finalised (locked/paid) payslips.
 - **SuperNova** — sees business records across all organizations and can create, edit and delete records, including locked attendance, advances and payroll. Choose an organization when creating an employee or site. SuperNova can also manage organizations and admin and employee logins. Deleting an organization permanently deletes its admins, employee logins, employees, attendance, advances, payroll, sites and expenses. Changing an admin's organization ends their session, and their previous records stay where they were created. The old global wipe is not available.
@@ -108,6 +111,7 @@ All routes are under `/api`. Errors return `{ "error": string, "details"?: … }
 | Attendance | `GET /attendance?date=` or `?month=&year=` · `POST /attendance/bulk` |
 | Advances | `GET /advances?employeeId=&from=&to=` · `POST /advances` · `PUT/DELETE /advances/:id` · `GET /advances/ledger/:employeeId` |
 | Payroll | `POST /payroll/generate` · `GET /payroll?month=&year=` · `PATCH /payroll/:id/lock` · `PATCH /payroll/:id/pay` · `GET /payroll/:id/payslip` · `GET /payroll/export?month=&year=` (CSV) |
+| Machinery (Admin) | `GET/POST /machinery` · `PUT/DELETE /machinery/:id` · `POST /machinery/:id/payments` |
 | Dashboard | `GET /dashboard` |
 | Expenses (Admin) | `GET /sites` · `POST /sites` · `GET /expenses?siteId=&category=&from=&to=&search=` (returns `items` + `totalPaise`) · `POST /expenses` · `PUT/DELETE /expenses/:id` |
 | SuperNova only | `GET/POST /organizations` · `PUT/DELETE /organizations/:id` · `GET/POST /admins` · `PUT/DELETE /admins/:id` · `DELETE /employees/:id` · `DELETE /employees/:id/account` · `DELETE /attendance/:employeeId/:date` · `DELETE /payroll/:id` · `POST /payroll/:id/recalculate` · `PUT/DELETE /sites/:id` |
@@ -117,7 +121,7 @@ All routes are under `/api`. Errors return `{ "error": string, "details"?: … }
 Back up the database and stop the old app before migrating. Existing admins, employee accounts, employees and sites are moved into **Default Organization**; attendance, advances, payroll and expenses stay linked to those employees or sites. The app does not infer previous organization assignments. To separate an admin from the legacy data, create a new organization and reassign that admin. This does not move employee records.
 
 - **SQLite:** run `npm run db:migrate` (`npm run db:deploy -w server` for a non-development SQLite installation).
-- **PostgreSQL:** test on a non-production branch first, then run `npm run db:prod:push` with the direct `DATABASE_URL` before deploying the new app. The command backfills existing data before Prisma applies the schema.
+- **PostgreSQL:** test on a non-production branch first, then run `npm run db:prod:push` with the direct `DATABASE_URL` before deploying the new app. The command backfills existing data before Prisma applies the schema. Pay cycles and Machinery Rental also need [`upgrade-postgres-pay-cycles-machinery.sql`](server/prisma/upgrade-postgres-pay-cycles-machinery.sql) (idempotent) run on the database.
 
 ## Deploy to Netlify
 

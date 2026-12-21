@@ -13,6 +13,7 @@ import { PayrollPage } from './pages/PayrollPage';
 import { PayslipPage } from './pages/PayslipPage';
 import { SuperNovaPage } from './pages/SuperNovaPage';
 import { ExpensesPage } from './pages/ExpensesPage';
+import { MachineryPage } from './pages/MachineryPage';
 
 function AttendanceIndex() {
   const { isAdmin, isSuperNova } = useAuth();
@@ -50,6 +51,7 @@ export function App() {
       <Route element={<RequireAuth admin />}>
         <Route path="/employees" element={<EmployeesPage />} />
         <Route path="/expenses" element={<ExpensesPage />} />
+        <Route path="/machinery" element={<MachineryPage />} />
       </Route>
       <Route element={<RequireAuth superNova />}>
         <Route path="/supernova" element={<SuperNovaPage />} />

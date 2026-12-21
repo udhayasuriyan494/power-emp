@@ -5,7 +5,6 @@ import {
   advanceListQuerySchema,
   idSchema,
   isAdminRole,
-  monthOf,
   type AdvanceListResponse,
   type LedgerResponse,
 } from '@ems/shared';
@@ -13,7 +12,7 @@ import { prisma } from '../db';
 import { badRequest, conflict, forbidden, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
 import { adminOnly, organizationScope, requireAuth, requireOrganization } from '../middleware/auth';
-import { frozenEmployeeIds, isMonthFrozenFor } from '../lib/lock';
+import { frozenChecker, isMonthFrozenFor } from '../lib/lock';
 import { toAdvanceDto, toEmployeeRef } from '../lib/serialize';
 
 export const advancesRouter = Router();
@@ -22,19 +21,8 @@ advancesRouter.use(requireAuth, requireOrganization);
 const include = { employee: { select: { id: true, empCode: true, name: true, organization: true } }, createdBy: { select: { name: true } } } as const;
 
 async function lockedFlags(organizationId: number | undefined, rows: Array<{ employeeId: number; paidOn: string }>) {
-  const months = new Map<string, { year: number; month: number }>();
-  for (const r of rows) {
-    const m = monthOf(r.paidOn);
-    months.set(`${m.year}-${m.month}`, m);
-  }
-  const frozen = new Set<string>();
-  for (const { year, month } of months.values()) {
-    for (const id of await frozenEmployeeIds(organizationId, year, month)) frozen.add(`${id}:${year}-${month}`);
-  }
-  return (r: { employeeId: number; paidOn: string }) => {
-    const m = monthOf(r.paidOn);
-    return frozen.has(`${r.employeeId}:${m.year}-${m.month}`);
-  };
+  const check = await frozenChecker(organizationId, rows.map((r) => ({ employeeId: r.employeeId, date: r.paidOn })));
+  return (r: { employeeId: number; paidOn: string }) => check({ employeeId: r.employeeId, date: r.paidOn });
 }
 
 const LOCKED_MESSAGE = 'Payroll for that month is locked; advances can no longer be changed';

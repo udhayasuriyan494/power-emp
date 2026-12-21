@@ -4,8 +4,34 @@ import type {
   ExpenseCategory,
   PaymentMode,
   PayrollStatus,
+  RentalUnit,
   Role,
 } from './constants';
+
+export interface MachineryRentalDto {
+  id: number;
+  billNo: string;
+  machine: string;
+  party: string;
+  partyPhone: string | null;
+  location: string | null;
+  unit: RentalUnit;
+  ratePaise: number;
+  quantity: number;
+  amountPaise: number;
+  paidPaise: number;
+  balancePaise: number;
+  startDate: string;
+  endDate: string | null;
+  notes: string | null;
+  createdAt: string;
+  organization: OrganizationDto;
+}
+
+export interface MachineryListResponse {
+  items: MachineryRentalDto[];
+  totals: { amountPaise: number; paidPaise: number; balancePaise: number };
+}
 
 /** API response shapes shared by client and server. All money is in paise, dates are YYYY-MM-DD. */
 
@@ -66,6 +92,8 @@ export interface EmployeeDto {
   designation: string;
   joinDate: string;
   dailyRatePaise: number;
+  /** null = paid monthly */
+  payCycleDays: number | null;
   status: EmployeeStatus;
   hasLogin?: boolean;
   loginEmail?: string | null;
@@ -132,6 +160,10 @@ export interface PayrollDto {
   employee: EmployeeRef;
   month: number;
   year: number;
+  /** 1-based pay period within the month (always 1 for monthly staff) */
+  periodIndex: number;
+  periodFrom: string;
+  periodTo: string;
   presentCount: number;
   halfDayCount: number;
   absentCount: number;
