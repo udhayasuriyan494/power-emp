@@ -3,7 +3,7 @@ import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { config } from '../src/config';
 import { prisma } from '../src/db';
-import { ADMIN, EMP_USER, app, createAdmin, createEmployee, createEmployeeUser, loginAgent, resetDb } from './helpers';
+import { ADMIN, EMP_USER, SUPER, app, createAdmin, createEmployee, createEmployeeUser, createSuperNova, loginAgent, resetDb } from './helpers';
 
 describe('auth API', () => {
   beforeAll(resetDb);
@@ -98,6 +98,13 @@ describe('auth API', () => {
     expect(String(ok.headers['set-cookie'])).toContain('ems_token=;');
     await expect(loginAgent(ADMIN)).rejects.toThrow();
     await loginAgent({ email: 'new@company.com', password: 'Changed@123' });
+
+    const sup = await (async () => {
+      await createSuperNova();
+      return loginAgent(SUPER);
+    })();
+    expect((await sup.put('/api/auth/account').send({ email: 'nova@company.com', currentPassword: SUPER.password, newPassword: 'Nova@12345' })).status).toBe(200);
+    await loginAgent({ email: 'nova@company.com', password: 'Nova@12345' });
   });
 
   it('keeps account changes away from employees and duplicate emails', async () => {
