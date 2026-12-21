@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarRange, CheckCheck, Download, FileText, Lock, Receipt, RefreshCw, Wallet } from 'lucide-react';
-import { formatINR, monthLabel, monthOf, monthRange, todayISO, type PayrollDto, type PayrollListResponse } from '@ems/shared';
+import { CalendarRange, CheckCheck, Download, Trash2, FileText, Lock, Receipt, RefreshCw, Wallet } from 'lucide-react';
+import { formatINR, monthLabel, monthOf, monthRange, todayISO, type OrganizationDto, type PayrollDto, type PayrollListResponse } from '@ems/shared';
 import { ApiError, api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatDate, formatDays } from '../lib/format';
@@ -23,6 +23,9 @@ export function PayrollPage() {
   const [deleting, setDeleting] = useState<PayrollDto | null>(null);
   const [recalculating, setRecalculating] = useState<PayrollDto | null>(null);
   const [rangeOpen, setRangeOpen] = useState(false);
+  const [orgFilter, setOrgFilter] = useState('');
+  const [deletingAll, setDeletingAll] = useState(false);
+  const orgList = useQuery({ queryKey: ['organizations'], queryFn: () => api.get<{ items: OrganizationDto[] }>('/organizations'), enabled: isSuperNova });
   const [rangeFrom, setRangeFrom] = useState('');
   const [rangeTo, setRangeTo] = useState('');
 
@@ -90,13 +93,29 @@ export function PayrollPage() {
     onError,
   });
 
+  const removeAll = useMutation({
+    mutationFn: async () => {
+      for (const p of items) await api.delete(`/payroll/${p.id}`);
+      return items.length;
+    },
+    onSuccess: (n) => { setDeletingAll(false); refresh(); toast.success(`Deleted ${n} payroll${n === 1 ? '' : 's'}`); },
+    onError: (e) => { setDeletingAll(false); refresh(); onError(e); },
+  });
+
   const exportCsv = useMutation({
     mutationFn: () => api.download('/payroll/export', { month, year }, `payroll-${year}-${String(month).padStart(2, '0')}.csv`),
     onError,
   });
 
   const data = payroll.data;
-  const items = data?.items ?? [];
+  const items = useMemo(() => {
+    const all = data?.items ?? [];
+    return orgFilter ? all.filter((p) => String(p.employee.organization?.id) === orgFilter) : all;
+  }, [data, orgFilter]);
+  const totals = useMemo(() => {
+    const sum = (k: 'presentDays' | 'grossPaise' | 'advanceTotalPaise' | 'carryForwardPaise' | 'netPaise' | 'payablePaise') => items.reduce((s, p) => s + p[k], 0);
+    return { presentDays: sum('presentDays'), grossPaise: sum('grossPaise'), advanceTotalPaise: sum('advanceTotalPaise'), carryForwardPaise: sum('carryForwardPaise'), netPaise: sum('netPaise'), payablePaise: sum('payablePaise') };
+  }, [items]);
   const draftCount = items.filter((p) => p.status === 'DRAFT').length;
   const lockedCount = items.filter((p) => p.status === 'LOCKED').length;
   const label = monthLabel(year, month);
@@ -134,6 +153,13 @@ export function PayrollPage() {
         )}
       </PageHeader>
 
+      {isSuperNova && (
+        <select className="field no-print mb-3 sm:w-56" aria-label="Filter by organization" value={orgFilter} onChange={(e) => setOrgFilter(e.target.value)}>
+          <option value="">All organizations</option>
+          {(orgList.data?.items ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select>
+      )}
+
       {isAdmin && (
         <div className="no-print mb-4 flex flex-wrap gap-2">
           <button className="btn btn-primary" onClick={() => setConfirm('generate')} disabled={busy || (items.length > 0 && draftCount === 0)}>
@@ -150,6 +176,11 @@ export function PayrollPage() {
           {lockedCount > 0 && (
             <button className="btn btn-secondary" onClick={() => setConfirm('pay')} disabled={busy}>
               <CheckCheck className="h-4 w-4" aria-hidden /> Mark all paid
+            </button>
+          )}
+          {isSuperNova && items.length > 0 && (
+            <button className="btn btn-secondary text-absent" onClick={() => setDeletingAll(true)} disabled={busy || removeAll.isPending}>
+              <Trash2 className="h-4 w-4" aria-hidden /> Delete all
             </button>
           )}
           {items.length > 0 && (
@@ -208,13 +239,13 @@ export function PayrollPage() {
             <tfoot>
               <tr>
                 <th scope="row">Total · {items.length}</th>
-                <td data-label="Days" className="num right">{formatDays(data!.totals.presentDays)}</td>
+                <td data-label="Days" className="num right">{formatDays(totals.presentDays)}</td>
                 <td data-label="Rate" className="right" aria-hidden>—</td>
-                <td data-label="Gross" className="num right">{formatINR(data!.totals.grossPaise)}</td>
-                <td data-label="Advances" className="num right">{formatINR(data!.totals.advanceTotalPaise)}</td>
-                <td data-label="Carry fwd" className="num right">{formatINR(data!.totals.carryForwardPaise)}</td>
-                <td data-label="Net" className="num right">{formatINR(data!.totals.netPaise)}</td>
-                <td data-label="Payable" className="num right">{formatINR(data!.totals.payablePaise)}</td>
+                <td data-label="Gross" className="num right">{formatINR(totals.grossPaise)}</td>
+                <td data-label="Advances" className="num right">{formatINR(totals.advanceTotalPaise)}</td>
+                <td data-label="Carry fwd" className="num right">{formatINR(totals.carryForwardPaise)}</td>
+                <td data-label="Net" className="num right">{formatINR(totals.netPaise)}</td>
+                <td data-label="Payable" className="num right">{formatINR(totals.payablePaise)}</td>
                 <td /><td />
               </tr>
             </tfoot>
@@ -233,6 +264,7 @@ export function PayrollPage() {
         onClose={() => setConfirm(null)}
       />
       <ConfirmDialog open={deleting !== null} title="Delete payroll permanently?" message={`The ${deleting?.status.toLowerCase()} payroll for ${deleting?.employee.name} will be permanently deleted. Later payroll snapshots are not recalculated.`} confirmLabel="Delete payroll" danger busy={remove.isPending} onConfirm={() => deleting && remove.mutate(deleting)} onClose={() => setDeleting(null)} />
+      <ConfirmDialog open={deletingAll} title="Delete all listed payroll permanently?" message={`All ${items.length} payroll record${items.length === 1 ? '' : 's'} listed for ${label}${orgFilter ? ' in the selected organization' : ''}, including locked and paid ones, will be permanently deleted. This cannot be undone.`} confirmLabel="Delete all" danger busy={removeAll.isPending} onConfirm={() => removeAll.mutate()} onClose={() => setDeletingAll(false)} />
       <ConfirmDialog open={recalculating !== null} title="Recalculate payroll?" message={`Recalculate ${recalculating?.employee.name}'s payroll from current attendance, advances and daily rate, while keeping its ${recalculating?.status} status. Later payroll snapshots are not recalculated.`} confirmLabel="Recalculate" danger busy={recalculate.isPending} onConfirm={() => recalculating && recalculate.mutate(recalculating)} onClose={() => setRecalculating(null)} />
     </>
   );
