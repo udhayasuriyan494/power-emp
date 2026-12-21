@@ -102,9 +102,6 @@ export function Layout() {
           <Brand />
           <div className="flex items-center gap-1">
             <InstallButton label="Install" unlessBanner />
-            <button className="btn btn-ghost min-h-[40px] p-2" onClick={() => void logout()} aria-label="Sign out">
-              <LogOut className="h-5 w-5" />
-            </button>
           </div>
         </header>
 
@@ -119,7 +116,7 @@ export function Layout() {
         className="no-print tabbar-pad fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur md:hidden"
         aria-label="Main"
       >
-        <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${primaryNav.length + (overflowNav.length ? 1 : 0)}, minmax(0, 1fr))` }}>
+        <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${primaryNav.length + 1}, minmax(0, 1fr))` }}>
           {primaryNav.map(({ to, label, icon: Icon, end }) => (
             <li key={to}>
               <NavLink to={to} end={end} className={({ isActive }) => `${TAB_CLASS} ${isActive ? 'text-brand-strong' : 'text-muted'}`}>
@@ -127,18 +124,17 @@ export function Layout() {
               </NavLink>
             </li>
           ))}
-          {overflowNav.length > 0 && (
-            <li>
-              <button
-                type="button"
-                className={`${TAB_CLASS} w-full ${moreActive || moreOpen ? 'text-brand-strong' : 'text-muted'}`}
-                onClick={() => setMoreOpen(true)}
-                aria-haspopup="dialog"
-              >
-                <TabContent icon={MoreHorizontal} label="More" active={moreActive || moreOpen} />
-              </button>
-            </li>
-          )}
+          {/* "More" always exists on phones: it holds Sign out */}
+          <li>
+            <button
+              type="button"
+              className={`${TAB_CLASS} w-full ${moreActive || moreOpen ? 'text-brand-strong' : 'text-muted'}`}
+              onClick={() => setMoreOpen(true)}
+              aria-haspopup="dialog"
+            >
+              <TabContent icon={MoreHorizontal} label="More" active={moreActive || moreOpen} />
+            </button>
+          </li>
         </ul>
       </nav>
 

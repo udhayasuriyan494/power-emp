@@ -12,7 +12,9 @@ const ACTIVITY_KEY = 'ems:lastActivity';
 const CLOSING_KEY = 'ems:tabClosing';
 const DOM_ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'click', 'keydown', 'scroll', 'wheel', 'touchstart'] as const;
 
-/** Removes every auth-related trace the browser can reach: session/local storage and readable cookies. */
+const isTouchDevice = () => window.matchMedia('(pointer: coarse)').matches;
+
+/** Removes every auth-related trace the browser can reach: session/local storage, readable cookies and the app-shell cache. */
 export function clearClientAuthState() {
   try {
     sessionStorage.clear();
@@ -23,6 +25,12 @@ export function clearClientAuthState() {
   for (const cookie of document.cookie.split(';')) {
     const name = cookie.split('=')[0].trim();
     if (name) document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+  }
+  if ('caches' in window) {
+    void caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .catch(() => undefined);
   }
 }
 
@@ -100,7 +108,21 @@ export function useSessionGuard(active: boolean, handlers: { onIdle: () => void;
         ping();
       }
     };
-    const onVisible = () => document.visibilityState === 'visible' && checkIdle();
+    const onVisible = () => {
+      if (document.visibilityState === 'hidden') {
+        // Phones don't reliably fire pagehide when the app is swiped away, so leaving the app is treated
+        // like closing it: the cookie is cut to a short grace period and lapses if the app doesn't come back.
+        if (isTouchDevice() && !stopped) notifyClosing();
+        return;
+      }
+      if (stopped) return;
+      checkIdle();
+      // Coming back within the grace period renews the session; after it, this 401s and signs out.
+      if (isTouchDevice() && !stopped) {
+        touch();
+        ping();
+      }
+    };
 
     touch();
     const timer = window.setInterval(checkIdle, CHECK_MS);
