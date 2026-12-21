@@ -12,6 +12,17 @@ describe('auth API', () => {
     await createAdmin();
   });
 
+  it('blocks login and live sessions for inactive employees', async () => {
+    const emp = await createEmployee();
+    await createEmployeeUser(emp.id);
+    const agent = await loginAgent(EMP_USER);
+    await prisma.employee.update({ where: { id: emp.id }, data: { status: 'INACTIVE' } });
+    expect((await agent.get('/api/auth/me')).status).toBe(401);
+    expect((await request(app).post('/api/auth/login').send(EMP_USER)).status).toBe(403);
+    await prisma.employee.update({ where: { id: emp.id }, data: { status: 'ACTIVE' } });
+    expect((await request(app).post('/api/auth/login').send(EMP_USER)).status).toBe(200);
+  });
+
   it('logs in with valid credentials and sets an httpOnly cookie', async () => {
     const res = await request(app).post('/api/auth/login').send(ADMIN);
     expect(res.status).toBe(200);

@@ -78,8 +78,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     if (!req.cookies?.[AUTH_COOKIE]) throw unauthorized();
     const session = readSession(req);
     if (!session) throw unauthorized('Session expired, please sign in again');
-    const user = await prisma.user.findUnique({ where: { id: session.userId }, include: { organization: true } });
+    const user = await prisma.user.findUnique({ where: { id: session.userId },     include: { organization: true, employee: { select: { status: true } } } });
     if (!user) throw unauthorized('Session expired, please sign in again');
+        if (user.employee?.status === 'INACTIVE') throw unauthorized('Your account is inactive. Please contact your administrator.');
     if ((user.sessionId ?? null) !== session.sessionId) {
       throw unauthorized('You were signed out because this account signed in on another device');
     }

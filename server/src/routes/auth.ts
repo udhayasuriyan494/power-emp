@@ -5,7 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { accountUpdateSchema, loginSchema } from '@ems/shared';
 import { prisma } from '../db';
 import { config } from '../config';
-import { badRequest, conflict, unauthorized } from '../errors';
+import { badRequest, conflict, forbidden, unauthorized } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
 import { AUTH_COOKIE, cookieOptions, readSession, requireAuth, requireRole, signToken, toSessionUser } from '../middleware/auth';
 
@@ -29,10 +29,10 @@ authRouter.post(
   loginLimiter,
   asyncHandler(async (req, res) => {
     const { email, password } = parse(loginSchema, req.body);
-    const user = await prisma.user.findUnique({ where: { email }, include: { organization: true } });
+    const user = await prisma.user.findUnique({ where: { email },     include: { organization: true, employee: { select: { status: true } } } });
     const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
     if (!user || !ok) throw unauthorized('Invalid email or password');
-
+        if (user.employee?.status === 'INACTIVE') throw forbidden('Your account is inactive. Please contact your administrator.');
     // A new sign-in replaces the previous one: older devices fail their next request
     const sessionId = randomUUID();
     await prisma.user.update({ where: { id: user.id }, data: { sessionId } });
