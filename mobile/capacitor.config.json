@@ -1,0 +1,9 @@
+{
+  "appId": "app.vercel.empmsg",
+  "appName": "Ledger",
+  "webDir": "www",
+  "server": {
+    "url": "https://empmsg.vercel.app",
+    "cleartext": false
+  }
+}

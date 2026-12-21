@@ -66,6 +66,12 @@ export function Layout() {
   const exitApp = async () => {
     setExiting(true);
     await logout();
+    // Inside the Android app (see mobile/) the native plugin quits for real
+    const native = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; Plugins?: { App?: { exitApp: () => void } } } }).Capacitor;
+    if (native?.isNativePlatform?.() && native.Plugins?.App) {
+      native.Plugins.App.exitApp();
+      return;
+    }
     // Web pages can't force-quit: close() works in installed apps, otherwise walk back out of the app's history
     window.close();
     window.setTimeout(() => window.history.go(-window.history.length), 250);
