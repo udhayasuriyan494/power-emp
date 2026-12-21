@@ -115,8 +115,8 @@ export function AdvancesPage() {
             </SelectField>
           </div>
         )}
-        <TextField label="From" type="date" value={from} max={to && to < today ? to : today} onChange={(e) => setFrom(e.target.value)} />
-        <TextField label="To" type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} />
+        <TextField label="From" type="date" value={from} max={to && to < today ? to : today} onChange={(e) => setFrom(e.target.value > today ? today : e.target.value)} />
+        <TextField label="To" type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value > today ? today : e.target.value)} />
         {filtered && (
           <button
             className="btn btn-ghost col-span-2 md:col-span-1"
@@ -306,7 +306,7 @@ function AdvanceForm({ advance, employees, onDone }: { advance: AdvanceDto | nul
       {isSuperNova && <p className="text-sm text-muted">Changes to locked months do not recalculate existing payroll snapshots.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <MoneyField label="Amount" valuePaise={amount} onChange={setAmount} error={errors.amountPaise} required autoFocus={!advance} />
-        <TextField label="Paid on" type="date" value={paidOn} max={todayISO()} onChange={(e) => setPaidOn(e.target.value)} error={errors.paidOn} required />
+        <TextField label="Paid on" type="date" value={paidOn} max={todayISO()} onChange={(e) => setPaidOn(e.target.value > todayISO() ? todayISO() : e.target.value)} error={errors.paidOn} required />
       </div>
       <SelectField label="Mode" value={mode} onChange={(e) => setMode(e.target.value as PaymentMode)} error={errors.mode}>
         {PAYMENT_MODES.map((m) => (

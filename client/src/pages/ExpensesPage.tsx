@@ -201,8 +201,8 @@ export function ExpensesPage() {
                 ))}
               </SelectField>
             </div>
-            <TextField label="From" type="date" value={from} max={to && to < today ? to : today} onChange={(e) => setFrom(e.target.value)} />
-            <TextField label="To" type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} />
+            <TextField label="From" type="date" value={from} max={to && to < today ? to : today} onChange={(e) => setFrom(e.target.value > today ? today : e.target.value)} />
+            <TextField label="To" type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value > today ? today : e.target.value)} />
             <div className="col-span-2 lg:col-span-1">
               <label htmlFor="expense-search" className="field-label">
                 Search
@@ -434,7 +434,7 @@ function ExpenseForm({
             </option>
           ))}
         </SelectField>
-        <TextField label="Date" type="date" value={spentOn} max={todayISO()} onChange={(e) => setSpentOn(e.target.value)} error={errors.spentOn} required />
+        <TextField label="Date" type="date" value={spentOn} max={todayISO()} onChange={(e) => setSpentOn(e.target.value > todayISO() ? todayISO() : e.target.value)} error={errors.spentOn} required />
       </div>
       <TextField label="Description" autoComplete="off" value={description} maxLength={200} onChange={(e) => setDescription(e.target.value)} error={errors.description} required autoFocus={!expense} />
       <MoneyField label="Amount" valuePaise={amount} onChange={setAmount} error={errors.amountPaise} required />
