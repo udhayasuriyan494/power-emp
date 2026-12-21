@@ -4,7 +4,7 @@ import type { Role, SessionUser } from '@ems/shared';
 import type { User } from '@prisma/client';
 import { config } from '../config';
 import { prisma } from '../db';
-import { forbidden, unauthorized } from '../errors';
+import { badRequest, forbidden, unauthorized } from '../errors';
 
 export const AUTH_COOKIE = 'ems_token';
 
@@ -100,11 +100,12 @@ export const requireRole =
     next();
   };
 
-export const adminOnly = requireRole('ADMIN');
+export const adminOnly = requireRole('ADMIN', 'SUPERNOVA');
 export const superOnly = requireRole('SUPERNOVA');
 
-export function organizationScope(req: Request): { organizationId: number } {
+export function organizationScope(req: Request): { organizationId?: number } {
   if (!req.user) throw unauthorized();
+  if (req.user.role === 'SUPERNOVA') return {};
   if ((req.user.role !== 'ADMIN' && req.user.role !== 'EMPLOYEE') || !req.user.organization) throw forbidden();
   return { organizationId: req.user.organization.id };
 }
@@ -116,4 +117,13 @@ export function requireOrganization(req: Request, _res: Response, next: NextFunc
   } catch (err) {
     next(err);
   }
+}
+
+export async function creationOrganizationId(req: Request, requestedId?: number): Promise<number> {
+  const scope = organizationScope(req);
+  const id = req.user!.role === 'SUPERNOVA' ? requestedId : scope.organizationId;
+  if (!id || !(await prisma.organization.findUnique({ where: { id }, select: { id: true } }))) {
+    throw badRequest('Choose an existing organization');
+  }
+  return id;
 }

@@ -1,7 +1,7 @@
 export const ROLES = ['SUPERNOVA', 'ADMIN', 'EMPLOYEE'] as const;
 export type Role = (typeof ROLES)[number];
 
-export const isAdminRole = (role: Role): boolean => role === 'ADMIN';
+export const isAdminRole = (role: Role): boolean => role === 'ADMIN' || role === 'SUPERNOVA';
 export const DEFAULT_ORGANIZATION_NAME = 'Default Organization';
 
 export const EMPLOYEE_STATUSES = ['ACTIVE', 'INACTIVE'] as const;

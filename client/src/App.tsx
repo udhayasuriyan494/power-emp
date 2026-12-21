@@ -30,7 +30,6 @@ function RequireAuth({ admin, superNova }: { admin?: boolean; superNova?: boolea
     );
   }
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
-  if (isSuperNova && !superNova) return <Navigate to="/supernova" replace />;
   if ((admin && !isAdmin) || (superNova && !isSuperNova)) return <Navigate to="/" replace />;
   return <Layout />;
 }

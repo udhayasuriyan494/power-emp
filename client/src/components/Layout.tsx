@@ -45,7 +45,7 @@ export function Layout() {
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const sidebarNav = isSuperNova ? [SUPERNOVA_ITEM] : isAdmin ? ADMIN_NAV : EMPLOYEE_NAV;
+  const sidebarNav = isSuperNova ? [...ADMIN_NAV, SUPERNOVA_ITEM] : isAdmin ? ADMIN_NAV : EMPLOYEE_NAV;
   // Phones: first four destinations stay in the tab bar, anything beyond goes under "More"
   const [primaryNav, overflowNav] = [sidebarNav.slice(0, 4), sidebarNav.slice(4)];
   const moreActive = overflowNav.some((i) => (i.end ? pathname === i.to : pathname === i.to || pathname.startsWith(`${i.to}/`)));

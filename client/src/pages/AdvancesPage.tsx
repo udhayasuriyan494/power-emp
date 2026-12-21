@@ -33,7 +33,7 @@ import {
 const MODE_LABEL: Record<PaymentMode, string> = { CASH: 'Cash', UPI: 'UPI', BANK: 'Bank' };
 
 export function AdvancesPage() {
-  const { isAdmin, user } = useAuth();
+  const { isAdmin, isSuperNova, user } = useAuth();
   const today = todayISO();
   const toast = useToast();
   const qc = useQueryClient();
@@ -109,7 +109,7 @@ export function AdvancesPage() {
               <option value="">All employees</option>
               {(employees.data?.items ?? []).map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.name} ({e.empCode})
+                  {e.name} ({e.empCode}{isSuperNova && e.organization ? ` · ${e.organization.name}` : ''})
                 </option>
               ))}
             </SelectField>
@@ -186,7 +186,7 @@ export function AdvancesPage() {
                       <Link to={`/advances/ledger/${a.employeeId}`} className="font-medium hover:underline">
                         {a.employee.name}
                       </Link>
-                      <span className="num ml-2 text-xs text-muted">{a.employee.empCode}</span>
+                      <span className="num ml-2 text-xs text-muted">{a.employee.empCode}{isSuperNova && a.employee.organization ? ` · ${a.employee.organization.name}` : ''}</span>
                     </td>
                   )}
                   <td data-label="Mode">
@@ -204,12 +204,12 @@ export function AdvancesPage() {
                             <Lock className="h-3 w-3" aria-hidden /> Locked
                           </span>
                         )}
-                        {!a.locked && (
+                        {(!a.locked || isSuperNova) && (
                           <button className="btn btn-ghost btn-sm" onClick={() => setEditing(a)} aria-label={`Edit advance of ${formatINR(a.amountPaise)} to ${a.employee.name}`}>
                             <Pencil className="h-4 w-4" aria-hidden /> <span className="sm:sr-only">Edit</span>
                           </button>
                         )}
-                        {!a.locked && (
+                        {(!a.locked || isSuperNova) && (
                           <button className="btn btn-ghost btn-sm text-absent" onClick={() => setDeleting(a)} aria-label={`Delete advance of ${formatINR(a.amountPaise)} to ${a.employee.name}`}>
                             <Trash2 className="h-4 w-4" aria-hidden /> <span className="sm:sr-only">Delete</span>
                           </button>
@@ -233,7 +233,7 @@ export function AdvancesPage() {
         message={
           deleting && (
             <>
-              <strong className="text-ink">{formatINR(deleting.amountPaise)}</strong> paid to <strong className="text-ink">{deleting.employee.name}</strong> on {formatDate(deleting.paidOn)} will be removed.
+              <strong className="text-ink">{formatINR(deleting.amountPaise)}</strong> paid to <strong className="text-ink">{deleting.employee.name}</strong> on {formatDate(deleting.paidOn)} will be removed. {deleting.locked && 'The locked payroll snapshot will not be recalculated.'}
             </>
           )
         }
@@ -248,11 +248,12 @@ export function AdvancesPage() {
 }
 
 function AdvanceForm({ advance, employees, onDone }: { advance: AdvanceDto | null; employees: EmployeeDto[]; onDone: () => void }) {
+  const { isSuperNova } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
   const options = useMemo(
-    () => employees.filter((e) => e.status === 'ACTIVE' || e.id === advance?.employeeId),
-    [employees, advance],
+    () => employees.filter((e) => isSuperNova || e.status === 'ACTIVE' || e.id === advance?.employeeId),
+    [employees, advance, isSuperNova],
   );
   const [employeeId, setEmployeeId] = useState(advance ? String(advance.employeeId) : '');
   const [amount, setAmount] = useState<number | null>(advance?.amountPaise ?? null);
@@ -298,10 +299,11 @@ function AdvanceForm({ advance, employees, onDone }: { advance: AdvanceDto | nul
         <option value="">Select employee…</option>
         {options.map((e) => (
           <option key={e.id} value={e.id}>
-            {e.name} ({e.empCode})
+            {e.name} ({e.empCode}{isSuperNova && e.organization ? ` · ${e.organization.name}` : ''})
           </option>
         ))}
       </SelectField>
+      {isSuperNova && <p className="text-sm text-muted">Changes to locked months do not recalculate existing payroll snapshots.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <MoneyField label="Amount" valuePaise={amount} onChange={setAmount} error={errors.amountPaise} required autoFocus={!advance} />
         <TextField label="Paid on" type="date" value={paidOn} max={todayISO()} onChange={(e) => setPaidOn(e.target.value)} error={errors.paidOn} required />

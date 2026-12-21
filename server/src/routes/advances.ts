@@ -19,9 +19,9 @@ import { toAdvanceDto, toEmployeeRef } from '../lib/serialize';
 export const advancesRouter = Router();
 advancesRouter.use(requireAuth, requireOrganization);
 
-const include = { employee: { select: { id: true, empCode: true, name: true } }, createdBy: { select: { name: true } } } as const;
+const include = { employee: { select: { id: true, empCode: true, name: true, organization: true } }, createdBy: { select: { name: true } } } as const;
 
-async function lockedFlags(organizationId: number, rows: Array<{ employeeId: number; paidOn: string }>) {
+async function lockedFlags(organizationId: number | undefined, rows: Array<{ employeeId: number; paidOn: string }>) {
   const months = new Map<string, { year: number; month: number }>();
   for (const r of rows) {
     const m = monthOf(r.paidOn);
@@ -69,7 +69,7 @@ advancesRouter.get(
     const employeeId = parse(idSchema, req.params.employeeId);
     if (!isAdminRole(req.user!.role) && req.user!.employeeId !== employeeId) throw forbidden();
     const scope = organizationScope(req);
-    const employee = await prisma.employee.findFirst({ where: { id: employeeId, ...scope } });
+    const employee = await prisma.employee.findFirst({ where: { id: employeeId, ...scope }, include: { organization: true } });
     if (!employee) throw notFound('Employee not found');
 
     const rows = await prisma.advance.findMany({ where: { employeeId }, include, orderBy: [{ paidOn: 'asc' }, { id: 'asc' }] });
@@ -95,8 +95,8 @@ advancesRouter.post(
     const scope = organizationScope(req);
     const employee = await prisma.employee.findFirst({ where: { id: input.employeeId, ...scope } });
     if (!employee) throw badRequest('Unknown employee');
-    if (employee.status !== 'ACTIVE') throw badRequest('Advances can only be given to ACTIVE employees');
-    if (await isMonthFrozenFor(scope.organizationId, input.employeeId, input.paidOn)) throw conflict(LOCKED_MESSAGE);
+    if (employee.status !== 'ACTIVE' && req.user!.role !== 'SUPERNOVA') throw badRequest('Advances can only be given to ACTIVE employees');
+    if (req.user!.role !== 'SUPERNOVA' && await isMonthFrozenFor(scope.organizationId, input.employeeId, input.paidOn)) throw conflict(LOCKED_MESSAGE);
 
     const created = await prisma.advance.create({
       data: { ...input, createdById: req.user!.id },
@@ -118,12 +118,12 @@ advancesRouter.put(
 
     const employee = await prisma.employee.findFirst({ where: { id: input.employeeId, ...scope } });
     if (!employee) throw badRequest('Unknown employee');
-    if (employee.id !== existing.employeeId && employee.status !== 'ACTIVE') {
+    if (employee.id !== existing.employeeId && employee.status !== 'ACTIVE' && req.user!.role !== 'SUPERNOVA') {
       throw badRequest('Advances can only be given to ACTIVE employees');
     }
     // Both the original and the new month/employee must be open for editing.
-    if ((await isMonthFrozenFor(scope.organizationId, existing.employeeId, existing.paidOn)) ||
-        (await isMonthFrozenFor(scope.organizationId, input.employeeId, input.paidOn))) {
+    if (req.user!.role !== 'SUPERNOVA' && ((await isMonthFrozenFor(scope.organizationId, existing.employeeId, existing.paidOn)) ||
+        (await isMonthFrozenFor(scope.organizationId, input.employeeId, input.paidOn)))) {
       throw conflict(LOCKED_MESSAGE);
     }
 
@@ -140,7 +140,7 @@ advancesRouter.delete(
     const scope = organizationScope(req);
     const existing = await prisma.advance.findFirst({ where: { id, employee: scope } });
     if (!existing) throw notFound('Advance not found');
-    if (await isMonthFrozenFor(scope.organizationId, existing.employeeId, existing.paidOn)) {
+    if (req.user!.role !== 'SUPERNOVA' && await isMonthFrozenFor(scope.organizationId, existing.employeeId, existing.paidOn)) {
       throw conflict(LOCKED_MESSAGE);
     }
     await prisma.advance.delete({ where: { id } });

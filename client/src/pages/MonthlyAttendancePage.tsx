@@ -43,7 +43,7 @@ const CELL: Record<AttendanceStatus, { letter: string; cls: string; label: strin
 };
 
 export function MonthlyAttendancePage() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isSuperNova } = useAuth();
   const [params, setParams] = useSearchParams();
   const now = monthOf(todayISO());
   const month = Number(params.get('month')) || now.month;
@@ -71,7 +71,7 @@ export function MonthlyAttendancePage() {
     const people: Array<{ id: number; name: string; code?: string }> = isAdmin
       ? (employees.data?.items ?? [])
           .filter((e) => e.status === 'ACTIVE' || byEmp.has(e.id))
-          .map((e) => ({ id: e.id, name: e.name, code: e.empCode }))
+          .map((e) => ({ id: e.id, name: e.name, code: `${e.empCode}${isSuperNova && e.organization ? ` · ${e.organization.name}` : ''}` }))
       : user?.employeeId
         ? [{ id: user.employeeId, name: user.name }]
         : [];
@@ -81,7 +81,7 @@ export function MonthlyAttendancePage() {
       for (const s of days.values()) units += ATTENDANCE_UNITS[s];
       return { ...p, days, total: units / 2 };
     });
-  }, [grid.data, employees.data, isAdmin, user]);
+  }, [grid.data, employees.data, isAdmin, isSuperNova, user]);
 
   const dayCount = grid.data?.daysInMonth ?? 0;
   const dayNumbers = Array.from({ length: dayCount }, (_, i) => i + 1);

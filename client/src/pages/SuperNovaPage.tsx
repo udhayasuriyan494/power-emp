@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import { organizationInputSchema, type OrganizationDto } from '@ems/shared';
 import { ApiError, api } from '../lib/api';
 import { useToast } from '../lib/toast';
-import { ErrorState, LoadingRows, PageHeader, Spinner, TextField } from '../components/ui';
+import { ConfirmDialog, ErrorState, LoadingRows, PageHeader, Spinner, TextField } from '../components/ui';
 import { AdminManagement } from './AdminManagement';
 
 export function SuperNovaPage() {
@@ -12,19 +12,31 @@ export function SuperNovaPage() {
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState<OrganizationDto | null>(null);
+  const [deleting, setDeleting] = useState<OrganizationDto | null>(null);
   const organizations = useQuery({
     queryKey: ['organizations'],
     queryFn: () => api.get<{ items: OrganizationDto[] }>('/organizations'),
   });
   const items = organizations.data?.items ?? [];
   const create = useMutation({
-    mutationFn: (body: { name: string }) => api.post('/organizations', body),
+    mutationFn: (body: { name: string }) => editing ? api.put(`/organizations/${editing.id}`, body) : api.post('/organizations', body),
     onSuccess: () => {
       setName('');
+      setEditing(null);
       void qc.invalidateQueries({ queryKey: ['organizations'] });
-      toast.success('Organization created');
+      toast.success('Organization saved');
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not create organization'),
+  });
+  const remove = useMutation({
+    mutationFn: (organization: OrganizationDto) => api.delete(`/organizations/${organization.id}`),
+    onSuccess: () => {
+      setDeleting(null);
+      void qc.invalidateQueries();
+      toast.success('Organization deleted');
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Could not delete organization'),
   });
 
   function submit(e: FormEvent) {
@@ -48,8 +60,9 @@ export function SuperNovaPage() {
             <TextField label="Organization name" value={name} onChange={(e) => setName(e.target.value)} error={error} required />
           </div>
           <button className="btn btn-primary sm:mt-6" disabled={create.isPending}>
-            {create.isPending ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />} Create organization
+            {create.isPending ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />} {editing ? 'Save organization' : 'Create organization'}
           </button>
+          {editing && <button type="button" className="btn btn-secondary sm:mt-6" onClick={() => { setEditing(null); setName(''); setError(''); }}>Cancel</button>}
         </form>
         {organizations.isLoading ? (
           <LoadingRows rows={2} label="Loading organizations" />
@@ -57,13 +70,20 @@ export function SuperNovaPage() {
           <ErrorState error={organizations.error} onRetry={() => void organizations.refetch()} />
         ) : items.length ? (
           <ul className="divide-y divide-line">
-            {items.map((organization) => <li key={organization.id} className="py-2">{organization.name}</li>)}
+            {items.map((organization) => <li key={organization.id} className="flex items-center justify-between gap-2 py-2">
+              <span>{organization.name}</span>
+              <span className="flex gap-2">
+                <button className="btn btn-ghost btn-sm" onClick={() => { setEditing(organization); setName(organization.name); setError(''); }}>Rename</button>
+                <button className="btn btn-ghost btn-sm text-absent" onClick={() => setDeleting(organization)}>Delete</button>
+              </span>
+            </li>)}
           </ul>
         ) : (
           <p className="text-sm text-muted">Create an organization before adding an admin.</p>
         )}
       </section>
       <AdminManagement organizations={items} />
+      <ConfirmDialog open={deleting !== null} title="Delete organization permanently?" message={`Deleting ${deleting?.name} permanently removes its admins, employee logins, employees, attendance, advances, payroll, sites and expenses, including locked records. This cannot be undone.`} confirmLabel="Delete organization and records" danger busy={remove.isPending} onConfirm={() => deleting && remove.mutate(deleting)} onClose={() => setDeleting(null)} />
     </>
   );
 }

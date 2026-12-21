@@ -39,6 +39,7 @@ export interface AdminDto {
 export interface SiteDto {
   id: number;
   name: string;
+  organization?: OrganizationDto;
 }
 
 export interface ExpenseDto {
@@ -67,12 +68,15 @@ export interface EmployeeDto {
   dailyRatePaise: number;
   status: EmployeeStatus;
   hasLogin?: boolean;
+  loginEmail?: string | null;
+  organization?: OrganizationDto;
 }
 
 export interface EmployeeRef {
   id: number;
   empCode: string;
   name: string;
+  organization?: OrganizationDto;
 }
 
 export interface AttendanceRecordDto {

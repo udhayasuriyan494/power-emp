@@ -12,7 +12,7 @@ import { Avatar, ConfirmDialog, EmptyState, ErrorState, LoadingRows, MonthPicker
 type Pending = null | 'generate' | 'lock' | 'pay';
 
 export function PayrollPage() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isSuperNova } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -20,6 +20,8 @@ export function PayrollPage() {
   const month = Number(params.get('month')) || now.month;
   const year = Number(params.get('year')) || now.year;
   const [confirm, setConfirm] = useState<Pending>(null);
+  const [deleting, setDeleting] = useState<PayrollDto | null>(null);
+  const [recalculating, setRecalculating] = useState<PayrollDto | null>(null);
 
   const payroll = useQuery({
     queryKey: ['payroll', year, month],
@@ -72,6 +74,16 @@ export function PayrollPage() {
       toast.success(v.action === 'lock' ? 'Payroll locked' : 'Marked as paid');
       refresh();
     },
+    onError,
+  });
+  const remove = useMutation({
+    mutationFn: (p: PayrollDto) => api.delete(`/payroll/${p.id}`),
+    onSuccess: () => { setDeleting(null); refresh(); toast.success('Payroll deleted'); },
+    onError,
+  });
+  const recalculate = useMutation({
+    mutationFn: (p: PayrollDto) => api.post(`/payroll/${p.id}/recalculate`),
+    onSuccess: () => { setRecalculating(null); refresh(); toast.success('Payroll recalculated'); },
     onError,
   });
 
@@ -173,7 +185,7 @@ export function PayrollPage() {
             </thead>
             <tbody>
               {items.map((p) => (
-                <PayrollRow key={p.id} p={p} isAdmin={isAdmin} onAction={(action) => single.mutate({ id: p.id, action })} busy={single.isPending} />
+                <PayrollRow key={p.id} p={p} isAdmin={isAdmin} isSuperNova={isSuperNova} onDelete={() => setDeleting(p)} onRecalculate={() => setRecalculating(p)} onAction={(action) => single.mutate({ id: p.id, action })} busy={single.isPending} />
               ))}
             </tbody>
             <tfoot>
@@ -203,11 +215,13 @@ export function PayrollPage() {
         onConfirm={() => (confirm === 'generate' ? generate.mutate() : confirm && bulk.mutate(confirm))}
         onClose={() => setConfirm(null)}
       />
+      <ConfirmDialog open={deleting !== null} title="Delete payroll permanently?" message={`The ${deleting?.status.toLowerCase()} payroll for ${deleting?.employee.name} will be permanently deleted. Later payroll snapshots are not recalculated.`} confirmLabel="Delete payroll" danger busy={remove.isPending} onConfirm={() => deleting && remove.mutate(deleting)} onClose={() => setDeleting(null)} />
+      <ConfirmDialog open={recalculating !== null} title="Recalculate payroll?" message={`Recalculate ${recalculating?.employee.name}'s payroll from current attendance, advances and daily rate, while keeping its ${recalculating?.status} status. Later payroll snapshots are not recalculated.`} confirmLabel="Recalculate" danger busy={recalculate.isPending} onConfirm={() => recalculating && recalculate.mutate(recalculating)} onClose={() => setRecalculating(null)} />
     </>
   );
 }
 
-function PayrollRow({ p, isAdmin, onAction, busy }: { p: PayrollDto; isAdmin: boolean; onAction: (a: 'lock' | 'pay') => void; busy: boolean }) {
+function PayrollRow({ p, isAdmin, isSuperNova, onDelete, onRecalculate, onAction, busy }: { p: PayrollDto; isAdmin: boolean; isSuperNova: boolean; onDelete: () => void; onRecalculate: () => void; onAction: (a: 'lock' | 'pay') => void; busy: boolean }) {
   const negative = p.netPaise < 0;
   return (
     <tr>
@@ -216,7 +230,7 @@ function PayrollRow({ p, isAdmin, onAction, busy }: { p: PayrollDto; isAdmin: bo
           <Avatar name={p.employee.name} />
           <div className="min-w-0 text-left">
             <p className="truncate font-medium">{p.employee.name}</p>
-            <p className="num text-xs font-normal text-muted">{p.employee.empCode}</p>
+            <p className="num text-xs font-normal text-muted">{p.employee.empCode}{isSuperNova && p.employee.organization ? ` · ${p.employee.organization.name}` : ''}</p>
           </div>
         </div>
       </th>
@@ -246,6 +260,8 @@ function PayrollRow({ p, isAdmin, onAction, busy }: { p: PayrollDto; isAdmin: bo
               <Wallet className="h-4 w-4" aria-hidden /> <span className="sm:sr-only">Paid</span>
             </button>
           )}
+          {isSuperNova && <button className="btn btn-ghost btn-sm" onClick={onRecalculate}>Recalculate</button>}
+          {isSuperNova && <button className="btn btn-ghost btn-sm text-absent" onClick={onDelete}>Delete</button>}
         </div>
       </td>
     </tr>

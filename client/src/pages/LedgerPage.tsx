@@ -9,7 +9,7 @@ import { EmptyState, ErrorState, LoadingRows, PageHeader } from '../components/u
 
 export function LedgerPage() {
   const { employeeId } = useParams();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isSuperNova } = useAuth();
   const ledger = useQuery({
     queryKey: ['advances', 'ledger', employeeId],
     queryFn: () => api.get<LedgerResponse>(`/advances/ledger/${employeeId}`),
@@ -21,7 +21,7 @@ export function LedgerPage() {
         <ArrowLeft className="h-4 w-4" aria-hidden /> Back to advances
       </Link>
       <PageHeader eyebrow="Employee ledger" title={ledger.data ? ledger.data.employee.name : 'Ledger'}>
-        {ledger.data && <p className="num mt-1 text-sm text-muted">{ledger.data.employee.empCode}</p>}
+        {ledger.data && <p className="num mt-1 text-sm text-muted">{ledger.data.employee.empCode}{isSuperNova && ledger.data.employee.organization ? ` · ${ledger.data.employee.organization.name}` : ''}</p>}
       </PageHeader>
 
       {ledger.isLoading ? (

@@ -11,8 +11,10 @@ import {
   type ExpenseDto,
   type ExpenseListResponse,
   type SiteDto,
+  type OrganizationDto,
 } from '@ems/shared';
 import { ApiError, api } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { formatDate } from '../lib/format';
 import { useDebounced } from '../lib/useDebounced';
 import { useToast } from '../lib/toast';
@@ -53,6 +55,7 @@ const readStoredSite = () => {
 };
 
 export function ExpensesPage() {
+  const { isSuperNova } = useAuth();
   const today = todayISO();
   const toast = useToast();
   const qc = useQueryClient();
@@ -65,6 +68,8 @@ export function ExpensesPage() {
   const [editing, setEditing] = useState<ExpenseDto | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ExpenseDto | null>(null);
   const [addingSite, setAddingSite] = useState(false);
+  const [editingSite, setEditingSite] = useState<SiteDto | null>(null);
+  const [deletingSite, setDeletingSite] = useState<SiteDto | null>(null);
   const debouncedSearch = useDebounced(search);
 
   const sites = useQuery({ queryKey: ['sites'], queryFn: () => api.get<{ items: SiteDto[] }>('/sites') });
@@ -75,8 +80,8 @@ export function ExpensesPage() {
     if (!sites.data || siteId) return;
     const stored = readStoredSite();
     const valid = stored === ALL_SITES || siteList.some((s) => String(s.id) === stored);
-    setSiteId(valid ? stored : siteList[0] ? String(siteList[0].id) : '');
-  }, [sites.data, siteList, siteId]);
+    setSiteId(isSuperNova ? ALL_SITES : valid ? stored : siteList[0] ? String(siteList[0].id) : '');
+  }, [sites.data, siteList, siteId, isSuperNova]);
 
   const chooseSite = (value: string) => {
     setSiteId(value);
@@ -114,6 +119,16 @@ export function ExpensesPage() {
       setDeleting(null);
     },
   });
+  const removeSite = useMutation({
+    mutationFn: (s: SiteDto) => api.delete(`/sites/${s.id}`),
+    onSuccess: () => {
+      setSiteId('');
+      setDeletingSite(null);
+      void qc.invalidateQueries();
+      toast.success('Site deleted');
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Could not delete site'),
+  });
 
   const items = list.data?.items ?? [];
   const extraFilters = Boolean(category || from || to || debouncedSearch);
@@ -139,6 +154,8 @@ export function ExpensesPage() {
             <button className="btn btn-secondary" onClick={() => setAddingSite(true)}>
               <MapPin className="h-4 w-4" aria-hidden /> New site
             </button>
+            {isSuperNova && currentSite && <button className="btn btn-secondary" onClick={() => setEditingSite(currentSite)}>Edit site</button>}
+            {isSuperNova && currentSite && <button className="btn btn-secondary" onClick={() => setDeletingSite(currentSite)}>Delete site</button>}
             <button className="btn btn-primary" onClick={() => setEditing('new')} disabled={noSites || !sites.isSuccess}>
               <Plus className="h-4 w-4" aria-hidden /> Add expense
             </button>
@@ -169,7 +186,7 @@ export function ExpensesPage() {
                 <option value={ALL_SITES}>All sites</option>
                 {siteList.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name}
+                    {s.name}{isSuperNova && s.organization ? ` · ${s.organization.name}` : ''}
                   </option>
                 ))}
               </SelectField>
@@ -267,7 +284,7 @@ export function ExpensesPage() {
                       <th scope="row" className="num whitespace-nowrap">
                         {formatDate(x.spentOn)}
                       </th>
-                      <td data-label="Site">{x.site.name}</td>
+                      <td data-label="Site">{x.site.name}{isSuperNova && x.site.organization ? ` · ${x.site.organization.name}` : ''}</td>
                       <td data-label="Category">
                         <span className="chip chip-neutral">{CATEGORY_LABEL[x.category]}</span>
                       </td>
@@ -321,6 +338,10 @@ export function ExpensesPage() {
           />
         )}
       </Modal>
+      <Modal open={editingSite !== null} onClose={() => setEditingSite(null)} title="Edit site">
+        {editingSite && <SiteForm site={editingSite} onDone={() => setEditingSite(null)} />}
+      </Modal>
+      <ConfirmDialog open={deletingSite !== null} title="Delete site permanently?" message={`Deleting ${deletingSite?.name} also permanently deletes all its expenses.`} confirmLabel="Delete site" danger busy={removeSite.isPending} onConfirm={() => deletingSite && removeSite.mutate(deletingSite)} onClose={() => setDeletingSite(null)} />
       <ConfirmDialog
         open={deleting !== null}
         title="Delete this expense?"
@@ -353,6 +374,7 @@ function ExpenseForm({
   defaultSiteId: string;
   onDone: () => void;
 }) {
+  const { isSuperNova } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
   const [siteId, setSiteId] = useState(expense ? String(expense.siteId) : defaultSiteId);
@@ -399,7 +421,7 @@ function ExpenseForm({
         <option value="">Select site…</option>
         {sites.map((s) => (
           <option key={s.id} value={s.id}>
-            {s.name}
+            {s.name}{isSuperNova && s.organization ? ` · ${s.organization.name}` : ''}
           </option>
         ))}
       </SelectField>
@@ -428,17 +450,21 @@ function ExpenseForm({
   );
 }
 
-function SiteForm({ onDone }: { onDone: (site?: SiteDto) => void }) {
+function SiteForm({ onDone, site }: { onDone: (site?: SiteDto) => void; site?: SiteDto }) {
+  const { isSuperNova } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
-  const [name, setName] = useState('');
+  const [name, setName] = useState(site?.name ?? '');
   const [error, setError] = useState<string>();
+  const [organizationId, setOrganizationId] = useState('');
+  const organizations = useQuery({ queryKey: ['organizations'], queryFn: () => api.get<{ items: OrganizationDto[] }>('/organizations'), enabled: isSuperNova && !site });
 
   const save = useMutation({
-    mutationFn: (body: unknown) => api.post<{ site: SiteDto }>('/sites', body),
+    mutationFn: (body: unknown) => site ? api.put<{ site: SiteDto }>(`/sites/${site.id}`, body) : api.post<{ site: SiteDto }>('/sites', body),
     onSuccess: async ({ site }) => {
       await qc.invalidateQueries({ queryKey: ['sites'] });
-      toast.success(`Site “${site.name}” added`);
+      toast.success(`Site “${site.name}” saved`);
+      void qc.invalidateQueries({ queryKey: ['expenses'] });
       onDone(site);
     },
     onError: (err) => {
@@ -449,7 +475,11 @@ function SiteForm({ onDone }: { onDone: (site?: SiteDto) => void }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const parsed = siteInputSchema.safeParse({ name });
+    if (isSuperNova && !site && !organizationId) {
+      setError('Choose an organization');
+      return;
+    }
+    const parsed = siteInputSchema.safeParse({ name, ...(isSuperNova && !site ? { organizationId: Number(organizationId) } : {}) });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message);
       return;
@@ -460,13 +490,18 @@ function SiteForm({ onDone }: { onDone: (site?: SiteDto) => void }) {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
+      {isSuperNova && !site && <SelectField label="Organization" value={organizationId} onChange={(e) => setOrganizationId(e.target.value)} required>
+        <option value="">Select organization…</option>
+        {(organizations.data?.items ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+      </SelectField>}
+      {organizations.isError && <ErrorState error={organizations.error} onRetry={() => void organizations.refetch()} />}
       <TextField label="Site name" autoComplete="off" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} error={error} required autoFocus />
       <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
         <button type="button" className="btn btn-secondary" onClick={() => onDone()}>
           Cancel
         </button>
         <button type="submit" className="btn btn-primary" disabled={save.isPending}>
-          {save.isPending && <Spinner />} Add site
+          {save.isPending && <Spinner />} {site ? 'Save site' : 'Add site'}
         </button>
       </div>
     </form>

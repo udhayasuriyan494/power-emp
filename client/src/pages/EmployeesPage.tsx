@@ -9,12 +9,14 @@ import {
   todayISO,
   type EmployeeDto,
   type EmployeeStatus,
+  type OrganizationDto,
 } from '@ems/shared';
 import { Link } from 'react-router-dom';
 import { ApiError, api } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { useDebounced } from '../lib/useDebounced';
 import { useToast } from '../lib/toast';
+import { useAuth } from '../lib/auth';
 import {
   Avatar,
   ConfirmDialog,
@@ -24,6 +26,7 @@ import {
   Modal,
   MoneyField,
   PageHeader,
+  SelectField,
   Spinner,
   StatusChip,
   TextField,
@@ -32,6 +35,7 @@ import {
 type StatusFilter = 'ALL' | EmployeeStatus;
 
 export function EmployeesPage() {
+  const { isSuperNova } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
@@ -39,6 +43,8 @@ export function EmployeesPage() {
   const [editing, setEditing] = useState<EmployeeDto | 'new' | null>(null);
   const [accountFor, setAccountFor] = useState<EmployeeDto | null>(null);
   const [toggling, setToggling] = useState<EmployeeDto | null>(null);
+  const [deleting, setDeleting] = useState<EmployeeDto | null>(null);
+  const [deletingLogin, setDeletingLogin] = useState<EmployeeDto | null>(null);
   const debounced = useDebounced(search);
 
   const list = useQuery({
@@ -63,6 +69,17 @@ export function EmployeesPage() {
   });
 
   const items = list.data?.items ?? [];
+  const remove = useMutation({
+    mutationFn: ({ employee, account }: { employee: EmployeeDto; account: boolean }) =>
+      api.delete(`/employees/${employee.id}${account ? '/account' : ''}`),
+    onSuccess: () => {
+      void qc.invalidateQueries();
+      toast.success('Deleted');
+      setDeleting(null);
+      setDeletingLogin(null);
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Delete failed'),
+  });
 
   return (
     <>
@@ -153,7 +170,8 @@ export function EmployeesPage() {
                         <Link to={`/advances/ledger/${e.id}`} className="block truncate font-medium hover:underline">
                           {e.name}
                         </Link>
-                        <span className="num text-xs text-muted">{e.empCode}</span>
+                        <span className="num text-xs text-muted">{e.empCode}{isSuperNova && e.organization ? ` · ${e.organization.name}` : ''}</span>
+                        {e.loginEmail && <span className="block text-xs text-muted">{e.loginEmail}</span>}
                       </div>
                     </div>
                   </th>
@@ -181,6 +199,8 @@ export function EmployeesPage() {
                       >
                         <KeyRound className="h-4 w-4" aria-hidden /> <span className="sm:sr-only">Login</span>
                       </button>
+                      {isSuperNova && e.hasLogin && <button className="btn btn-ghost btn-sm text-absent" onClick={() => setDeletingLogin(e)}>Delete login</button>}
+                      {isSuperNova && <button className="btn btn-ghost btn-sm text-absent" onClick={() => setDeleting(e)}>Delete</button>}
                       <button
                         className="btn btn-ghost btn-sm"
                         onClick={() => (e.status === 'ACTIVE' ? setToggling(e) : toggle.mutate(e))}
@@ -199,6 +219,8 @@ export function EmployeesPage() {
 
       <EmployeeFormModal employee={editing} onClose={() => setEditing(null)} />
       <AccountModal employee={accountFor} onClose={() => setAccountFor(null)} />
+      <ConfirmDialog open={deleting !== null} title="Delete employee permanently?" message={`This removes ${deleting?.name} and their login, attendance, advances and payroll, including locked records. This cannot be undone.`} confirmLabel="Delete employee" danger busy={remove.isPending} onConfirm={() => deleting && remove.mutate({ employee: deleting, account: false })} onClose={() => setDeleting(null)} />
+      <ConfirmDialog open={deletingLogin !== null} title="Delete employee login?" message={`The login for ${deletingLogin?.name} will be removed; employee records will remain.`} confirmLabel="Delete login" danger busy={remove.isPending} onConfirm={() => deletingLogin && remove.mutate({ employee: deletingLogin, account: true })} onClose={() => setDeletingLogin(null)} />
       <ConfirmDialog
         open={toggling !== null}
         title="Deactivate employee?"
@@ -233,6 +255,7 @@ function EmployeeFormModal({ employee, onClose }: { employee: EmployeeDto | 'new
 }
 
 function EmployeeForm({ employee, onDone }: { employee: EmployeeDto | null; onDone: () => void }) {
+  const { isSuperNova } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
   const [name, setName] = useState(employee?.name ?? '');
@@ -241,6 +264,8 @@ function EmployeeForm({ employee, onDone }: { employee: EmployeeDto | null; onDo
   const [joinDate, setJoinDate] = useState(employee?.joinDate ?? todayISO());
   const [rate, setRate] = useState<number | null>(employee?.dailyRatePaise ?? null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [organizationId, setOrganizationId] = useState('');
+  const organizations = useQuery({ queryKey: ['organizations'], queryFn: () => api.get<{ items: OrganizationDto[] }>('/organizations'), enabled: isSuperNova && !employee });
 
   const save = useMutation({
     mutationFn: (body: unknown) => (employee ? api.put(`/employees/${employee.id}`, body) : api.post('/employees', body)),
@@ -257,7 +282,11 @@ function EmployeeForm({ employee, onDone }: { employee: EmployeeDto | null; onDo
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const payload = { name, phone, designation, joinDate, dailyRatePaise: rate ?? 0 };
+    const payload = { name, phone, designation, joinDate, dailyRatePaise: rate ?? 0, ...(isSuperNova && !employee ? { organizationId: organizationId ? Number(organizationId) : undefined } : {}) };
+    if (isSuperNova && !employee && !organizationId) {
+      setErrors({ organizationId: 'Choose an organization' });
+      return;
+    }
     const parsed = (employee ? employeeInputSchema : employeeCreateSchema).safeParse(payload);
     if (!parsed.success) {
       setErrors(Object.fromEntries(parsed.error.issues.map((i) => [i.path.join('.'), i.message])));
@@ -269,6 +298,11 @@ function EmployeeForm({ employee, onDone }: { employee: EmployeeDto | null; onDo
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
+      {isSuperNova && !employee && <SelectField label="Organization" value={organizationId} onChange={(e) => setOrganizationId(e.target.value)} error={errors.organizationId} required>
+        <option value="">Select organization…</option>
+        {(organizations.data?.items ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+      </SelectField>}
+      {organizations.isError && <ErrorState error={organizations.error} onRetry={() => void organizations.refetch()} />}
       <TextField label="Full name" name="name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} required autoFocus />
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Phone" name="phone" type="tel" inputMode="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} error={errors.phone} required />
@@ -306,7 +340,7 @@ function AccountModal({ employee, onClose }: { employee: EmployeeDto | null; onC
 function AccountForm({ employee, onDone }: { employee: EmployeeDto; onDone: () => void }) {
   const toast = useToast();
   const qc = useQueryClient();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(employee.loginEmail ?? '');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 

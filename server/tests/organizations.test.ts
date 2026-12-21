@@ -140,13 +140,88 @@ describe('organization access', () => {
     expect((await admin.get('/api/expenses')).body).toEqual({ items: [], totalPaise: 0 });
   });
 
-  it('does not give SuperNova access to organization data or legacy wipe operations', async () => {
+  it('lets SuperNova work across organizations while preserving admin isolation and locked protections', async () => {
     const nova = await loginAgent(SUPER);
-    for (const endpoint of ['employees', 'attendance', 'advances', 'payroll', 'dashboard', 'sites', 'expenses']) {
-      expect(await nova.get(`/api/${endpoint}`)).toHaveProperty('status', 403);
-    }
-    expect(await nova.delete('/api/payroll/month?month=1&year=2026')).toHaveProperty('status', 403);
+    const org = (await nova.post('/api/organizations').send({ name: 'Second Team' })).body.organization;
+    expect(await nova.post('/api/admins').send({ ...manager, organizationId: org.id })).toHaveProperty('status', 201);
+    const admin = await loginAgent(ADMIN);
+    const other = await loginAgent(manager);
+    expect(await nova.post('/api/employees').send(employeeInput)).toHaveProperty('status', 400);
+    expect(await nova.post('/api/sites').send({ name: 'Depot' })).toHaveProperty('status', 400);
+    const own = (await admin.post('/api/employees').send(employeeInput)).body.employee;
+    const foreign = (await nova.post('/api/employees').send({ ...employeeInput, organizationId: org.id })).body.employee;
+    expect(foreign.organization).toEqual({ id: org.id, name: org.name });
+    expect((await nova.get('/api/employees')).body.items).toHaveLength(2);
+    expect((await admin.get('/api/employees')).body.items.map((e: { id: number }) => e.id)).toEqual([own.id]);
+    expect((await other.get('/api/employees')).body.items.map((e: { id: number }) => e.id)).toEqual([foreign.id]);
+
+    const date = todayISO();
+    const { month, year } = monthOf(date);
+    expect(await nova.post('/api/attendance/bulk').send({ date, entries: [{ employeeId: own.id, status: 'PRESENT' }, { employeeId: foreign.id, status: 'PRESENT' }] })).toHaveProperty('status', 200);
+    const advance = (await nova.post('/api/advances').send({ employeeId: foreign.id, amountPaise: 1000, paidOn: date, mode: 'CASH' })).body.advance;
+    expect((await nova.post('/api/payroll/generate').send({ month, year })).body.generated).toBe(2);
+    const pay = (await nova.get(`/api/payroll?month=${month}&year=${year}`)).body.items.find((p: { employeeId: number }) => p.employeeId === foreign.id);
+    expect((await nova.get(`/api/payroll/${pay.id}/payslip`)).body.company).toBe('Second Team');
+    expect((await nova.get(`/api/payroll/export?month=${month}&year=${year}`)).text).toContain('Second Team');
+    expect((await nova.get('/api/dashboard')).body.activeEmployees).toBe(2);
+    expect(await other.patch(`/api/payroll/${pay.id}/lock`)).toHaveProperty('status', 200);
+    expect(await other.delete(`/api/advances/${advance.id}`)).toHaveProperty('status', 409);
+    expect(await other.post('/api/attendance/bulk').send({ date, entries: [{ employeeId: foreign.id, status: 'ABSENT' }] })).toHaveProperty('status', 409);
+    expect(await other.delete(`/api/payroll/${pay.id}`)).toHaveProperty('status', 403);
+    expect(await nova.post('/api/attendance/bulk').send({ date, entries: [{ employeeId: foreign.id, status: 'ABSENT' }] })).toHaveProperty('status', 200);
+    expect(await other.post(`/api/payroll/${pay.id}/recalculate`)).toHaveProperty('status', 403);
+    const recalculated = await nova.post(`/api/payroll/${pay.id}/recalculate`);
+    expect(recalculated.body.payroll).toMatchObject({ status: 'LOCKED', absentCount: 1, presentDays: 0, advanceTotalPaise: 1000 });
+    expect(await nova.delete(`/api/attendance/${foreign.id}/${date}`)).toHaveProperty('status', 200);
+    expect(await nova.delete(`/api/advances/${advance.id}`)).toHaveProperty('status', 200);
+    expect(await nova.delete(`/api/payroll/${pay.id}`)).toHaveProperty('status', 200);
+
+    const site = (await nova.post('/api/sites').send({ name: 'Depot', organizationId: org.id })).body.site;
+    expect(site.organization.name).toBe('Second Team');
+    expect(await nova.post('/api/expenses').send({ siteId: site.id, category: 'FUEL', description: 'Diesel', amountPaise: 500, spentOn: date })).toHaveProperty('status', 201);
+    expect((await nova.get('/api/expenses')).body.items[0].site.organization.name).toBe('Second Team');
+    expect(await nova.put(`/api/sites/${site.id}`).send({ name: 'New Depot' })).toHaveProperty('status', 200);
+    expect(await nova.delete(`/api/sites/${site.id}`)).toHaveProperty('status', 200);
+    expect((await nova.get('/api/expenses')).body.items).toEqual([]);
+    expect(await nova.put(`/api/employees/${foreign.id}/account`).send({ email: 'worker@company.com', password: 'Worker@123' })).toHaveProperty('status', 200);
+    expect(await nova.delete(`/api/employees/${foreign.id}/account`)).toHaveProperty('status', 200);
+    expect(await nova.delete(`/api/employees/${foreign.id}`)).toHaveProperty('status', 200);
+    expect(await admin.delete(`/api/employees/${own.id}`)).toHaveProperty('status', 403);
     expect(await nova.get('/api/supernova/stats')).toHaveProperty('status', 404);
     expect(await nova.post('/api/supernova/wipe')).toHaveProperty('status', 404);
+  });
+
+  it('deletes an organization and its records without deleting another organization', async () => {
+    const nova = await loginAgent(SUPER);
+    const org = (await nova.post('/api/organizations').send({ name: 'To Delete' })).body.organization;
+    expect(await nova.post('/api/admins').send({ ...manager, organizationId: org.id })).toHaveProperty('status', 201);
+    const admin = await loginAgent(ADMIN);
+    const other = await loginAgent(manager);
+    const employee = (await other.post('/api/employees').send(employeeInput)).body.employee;
+    const date = todayISO();
+    const { month, year } = monthOf(date);
+    const site = (await other.post('/api/sites').send({ name: 'Site' })).body.site;
+    expect(await other.post('/api/expenses').send({ siteId: site.id, category: 'FUEL', description: 'Diesel', amountPaise: 500, spentOn: date })).toHaveProperty('status', 201);
+    expect(await other.post('/api/attendance/bulk').send({ date, entries: [{ employeeId: employee.id, status: 'PRESENT' }] })).toHaveProperty('status', 200);
+    expect(await other.post('/api/advances').send({ employeeId: employee.id, amountPaise: 1000, paidOn: date, mode: 'CASH' })).toHaveProperty('status', 201);
+    await other.post('/api/payroll/generate').send({ month, year });
+    const pay = (await other.get(`/api/payroll?month=${month}&year=${year}`)).body.items[0];
+    await other.patch(`/api/payroll/${pay.id}/lock`);
+    const own = (await admin.post('/api/employees').send(employeeInput)).body.employee;
+    const mover = { name: 'Moving Admin', email: 'mover@company.com', password: 'Manager@123' };
+    const moverId = (await nova.post('/api/admins').send({ ...mover, organizationId: DEFAULT_ORG_ID })).body.admin.id;
+    const movingAdmin = await loginAgent(mover);
+    expect(await movingAdmin.post('/api/advances').send({ employeeId: own.id, amountPaise: 500, paidOn: date, mode: 'CASH' })).toHaveProperty('status', 201);
+    const ownSite = (await admin.post('/api/sites').send({ name: 'Own Site' })).body.site;
+    expect(await movingAdmin.post('/api/expenses').send({ siteId: ownSite.id, category: 'FUEL', description: 'Own expense', amountPaise: 500, spentOn: date })).toHaveProperty('status', 201);
+    expect(await nova.put(`/api/admins/${moverId}`).send({ name: mover.name, email: mover.email, organizationId: org.id })).toHaveProperty('status', 200);
+    expect(await nova.put(`/api/organizations/${org.id}`).send({ name: 'Renamed' })).toHaveProperty('status', 200);
+    expect(await admin.delete(`/api/organizations/${org.id}`)).toHaveProperty('status', 403);
+    expect(await nova.delete(`/api/organizations/${org.id}`)).toHaveProperty('status', 200);
+    expect(await other.get('/api/auth/me')).toHaveProperty('status', 401);
+    expect((await nova.get('/api/employees')).body.items.map((e: { id: number }) => e.id)).toEqual([own.id]);
+    expect((await nova.get('/api/expenses')).body.items).toMatchObject([{ description: 'Own expense', createdBy: 'SuperNova' }]);
+    expect((await nova.get('/api/advances')).body.items).toMatchObject([{ employeeId: own.id, createdBy: 'SuperNova' }]);
+    expect((await nova.get(`/api/payroll?month=${month}&year=${year}`)).body.items).toEqual([]);
   });
 });

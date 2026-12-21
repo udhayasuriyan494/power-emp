@@ -3,7 +3,9 @@ import {
   attendanceBulkSchema,
   attendanceQuerySchema,
   daysInMonth,
+  idSchema,
   isAdminRole,
+  isoDateSchema,
   monthOf,
   monthRange,
   todayISO,
@@ -13,9 +15,9 @@ import {
   type MonthAttendanceResponse,
 } from '@ems/shared';
 import { prisma } from '../db';
-import { badRequest, conflict } from '../errors';
+import { badRequest, conflict, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { requireAuth, adminOnly, organizationScope, requireOrganization } from '../middleware/auth';
+import { requireAuth, adminOnly, organizationScope, requireOrganization, superOnly } from '../middleware/auth';
 import { frozenEmployeeIds } from '../lib/lock';
 
 export const attendanceRouter = Router();
@@ -88,13 +90,13 @@ attendanceRouter.post(
     const unknown = ids.filter((id) => !known.has(id));
     if (unknown.length) throw badRequest('Unknown employee(s)', { employeeIds: unknown });
     const inactive = employees.filter((e) => e.status !== 'ACTIVE');
-    if (inactive.length) {
+    if (inactive.length && req.user!.role !== 'SUPERNOVA') {
       throw badRequest('Attendance can only be marked for ACTIVE employees', { employeeIds: inactive.map((e) => e.id) });
     }
 
     const { year, month } = monthOf(date);
     const frozen = await frozenEmployeeIds(scope.organizationId, year, month, ids);
-    if (frozen.size) {
+    if (frozen.size && req.user!.role !== 'SUPERNOVA') {
       throw conflict('Payroll for this month is locked; attendance can no longer be changed', {
         employeeIds: [...frozen],
       });
@@ -109,6 +111,18 @@ attendanceRouter.post(
           update: { status: byEmployee.get(employeeId)!, markedById: adminId },
         }),
       ),
+    );
+
+    attendanceRouter.delete(
+      '/:employeeId/:date',
+      superOnly,
+      asyncHandler(async (req, res) => {
+        const employeeId = parse(idSchema, req.params.employeeId);
+        const date = parse(isoDateSchema, req.params.date);
+        const deleted = await prisma.attendance.deleteMany({ where: { employeeId, date } });
+        if (!deleted.count) throw notFound('Attendance not found');
+        res.json({ ok: true });
+      }),
     );
 
     res.json({ saved: ids.length, date });

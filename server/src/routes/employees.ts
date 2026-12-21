@@ -12,7 +12,8 @@ import {
 import { prisma } from '../db';
 import { conflict, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { adminOnly, organizationScope, requireAuth } from '../middleware/auth';
+import { adminOnly, creationOrganizationId, organizationScope, requireAuth, superOnly } from '../middleware/auth';
+import { deleteEmployeeRecords, detachUsers } from '../lib/deletion';
 import { toEmployeeDto } from '../lib/serialize';
 import { containsInsensitive } from '../lib/dialect';
 
@@ -43,9 +44,9 @@ employeesRouter.get(
     const employees = await prisma.employee.findMany({
       where,
       orderBy: { empCode: 'asc' },
-      include: { user: { select: { id: true } } },
+      include: { user: { select: { id: true, email: true } }, organization: true },
     });
-    res.json({ items: employees.map((e) => toEmployeeDto(e, Boolean(e.user))) });
+    res.json({ items: employees.map((e) => toEmployeeDto(e, Boolean(e.user), e.user?.email ?? null)) });
   }),
 );
 
@@ -53,12 +54,13 @@ employeesRouter.post(
   '/',
   asyncHandler(async (req, res) => {
     const input = parse(employeeCreateSchema, req.body);
-    const { organizationId } = organizationScope(req);
+    const { organizationId: requestedId, ...data } = input;
+    const organizationId = await creationOrganizationId(req, requestedId);
     // Retry if two admins create an employee at the same instant and codes collide.
     for (let attempt = 0; ; attempt++) {
       try {
         const employee = await prisma.$transaction(async (tx) =>
-          tx.employee.create({ data: { ...input, organizationId, empCode: await nextEmpCode(tx, organizationId) } }),
+          tx.employee.create({ data: { ...data, organizationId, empCode: await nextEmpCode(tx, organizationId) }, include: { organization: true } }),
         );
         return res.status(201).json({ employee: toEmployeeDto(employee, false) });
       } catch (err) {
@@ -74,10 +76,10 @@ employeesRouter.get(
   asyncHandler(async (req, res) => {
     const id = parse(idSchema, req.params.id);
     const employee = await prisma.employee.findFirst({
-      where: { id, ...organizationScope(req) }, include: { user: { select: { id: true } } },
+      where: { id, ...organizationScope(req) }, include: { user: { select: { id: true, email: true } }, organization: true },
     });
     if (!employee) throw notFound('Employee not found');
-    res.json({ employee: toEmployeeDto(employee, Boolean(employee.user)) });
+    res.json({ employee: toEmployeeDto(employee, Boolean(employee.user), employee.user?.email ?? null) });
   }),
 );
 
@@ -119,12 +121,37 @@ employeesRouter.put(
     if (taken && taken.employeeId !== id) throw conflict('That email is already in use');
     const passwordHash = await bcrypt.hash(password, 10);
     if (employee.user) {
-      await prisma.user.update({ where: { id: employee.user.id }, data: { email, passwordHash } });
+      await prisma.user.update({ where: { id: employee.user.id }, data: { email, passwordHash, sessionId: null } });
     } else {
       await prisma.user.create({
-        data: { email, passwordHash, name: employee.name, role: 'EMPLOYEE', employeeId: id, ...scope },
+        data: { email, passwordHash, name: employee.name, role: 'EMPLOYEE', employeeId: id, organizationId: employee.organizationId },
       });
     }
     res.json({ ok: true });
   }),
 );
+
+employeesRouter.delete('/:id/account', superOnly, asyncHandler(async (req, res) => {
+  const id = parse(idSchema, req.params.id);
+  const employee = await prisma.employee.findUnique({ where: { id }, include: { user: true } });
+  if (!employee || !employee.user) throw notFound('Employee login not found');
+  const userId = employee.user.id;
+  await prisma.$transaction(async (tx) => {
+    await detachUsers(tx, [userId], req.user!.id);
+    await tx.user.delete({ where: { id: userId } });
+  });
+  res.json({ ok: true });
+}));
+
+employeesRouter.delete('/:id', superOnly, asyncHandler(async (req, res) => {
+  const id = parse(idSchema, req.params.id);
+  if (!(await prisma.employee.findUnique({ where: { id } }))) throw notFound('Employee not found');
+  await prisma.$transaction(async (tx) => {
+    const users = await tx.user.findMany({ where: { employeeId: id }, select: { id: true } });
+    await deleteEmployeeRecords(tx, [id]);
+    await detachUsers(tx, users.map((u) => u.id), req.user!.id);
+    await tx.user.deleteMany({ where: { employeeId: id } });
+    await tx.employee.delete({ where: { id } });
+  });
+  res.json({ ok: true });
+}));

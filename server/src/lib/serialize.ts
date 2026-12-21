@@ -1,10 +1,13 @@
 import type { Advance, Employee, Expense, Site } from '@prisma/client';
-import type { AdvanceDto, EmployeeDto, EmployeeRef, ExpenseDto, PayrollDto, SiteDto } from '@ems/shared';
+import type { AdvanceDto, EmployeeDto, EmployeeRef, ExpenseDto, OrganizationDto, PayrollDto, SiteDto } from '@ems/shared';
 import type { EmployeeStatus, ExpenseCategory, PaymentMode, PayrollStatus } from '@ems/shared';
 
-export const toSiteDto = (s: Pick<Site, 'id' | 'name'>): SiteDto => ({ id: s.id, name: s.name });
+type WithOrganization = { organization?: OrganizationDto };
+export const toSiteDto = (s: Pick<Site, 'id' | 'name'> & WithOrganization): SiteDto => ({
+  id: s.id, name: s.name, ...(s.organization ? { organization: s.organization } : {}),
+});
 
-export const toExpenseDto = (e: Expense & { site: Pick<Site, 'id' | 'name'>; createdBy: { name: string } }): ExpenseDto => ({
+export const toExpenseDto = (e: Expense & { site: Pick<Site, 'id' | 'name'> & WithOrganization; createdBy: { name: string } }): ExpenseDto => ({
   id: e.id,
   siteId: e.siteId,
   site: toSiteDto(e.site),
@@ -15,7 +18,7 @@ export const toExpenseDto = (e: Expense & { site: Pick<Site, 'id' | 'name'>; cre
   createdBy: e.createdBy.name,
 });
 
-export const toEmployeeDto = (e: Employee, hasLogin?: boolean): EmployeeDto => ({
+export const toEmployeeDto = (e: Employee & WithOrganization, hasLogin?: boolean, loginEmail?: string | null): EmployeeDto => ({
   id: e.id,
   empCode: e.empCode,
   name: e.name,
@@ -24,17 +27,20 @@ export const toEmployeeDto = (e: Employee, hasLogin?: boolean): EmployeeDto => (
   joinDate: e.joinDate,
   dailyRatePaise: e.dailyRatePaise,
   status: e.status as EmployeeStatus,
+  ...(e.organization ? { organization: e.organization } : {}),
   ...(hasLogin === undefined ? {} : { hasLogin }),
+  ...(loginEmail === undefined ? {} : { loginEmail }),
 });
 
-export const toEmployeeRef = (e: Pick<Employee, 'id' | 'empCode' | 'name'>): EmployeeRef => ({
+export const toEmployeeRef = (e: Pick<Employee, 'id' | 'empCode' | 'name'> & WithOrganization): EmployeeRef => ({
   id: e.id,
   empCode: e.empCode,
   name: e.name,
+  ...(e.organization ? { organization: e.organization } : {}),
 });
 
 export const toAdvanceDto = (
-  a: Advance & { employee: Pick<Employee, 'id' | 'empCode' | 'name'>; createdBy: { name: string } },
+  a: Advance & { employee: Pick<Employee, 'id' | 'empCode' | 'name'> & WithOrganization; createdBy: { name: string } },
   locked: boolean,
 ): AdvanceDto => ({
   id: a.id,
@@ -51,7 +57,7 @@ export const toAdvanceDto = (
 export interface PayrollRow {
   id: number;
   employeeId: number;
-  employee: Pick<Employee, 'id' | 'empCode' | 'name'>;
+  employee: Pick<Employee, 'id' | 'empCode' | 'name'> & WithOrganization;
   month: number;
   year: number;
   presentCount: number;

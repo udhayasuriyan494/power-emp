@@ -11,9 +11,9 @@ import { containsInsensitive } from '../lib/dialect';
 export const expensesRouter = Router();
 expensesRouter.use(requireAuth, adminOnly);
 
-const include = { site: { select: { id: true, name: true } }, createdBy: { select: { name: true } } } as const;
+const include = { site: { select: { id: true, name: true, organization: true } }, createdBy: { select: { name: true } } } as const;
 
-async function assertSiteExists(siteId: number, organizationId: number) {
+async function assertSiteExists(siteId: number, organizationId: number | undefined) {
   if (!(await prisma.site.findFirst({ where: { id: siteId, organizationId } }))) throw badRequest('Unknown site');
 }
 

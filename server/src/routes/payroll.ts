@@ -22,14 +22,14 @@ import { prisma } from '../db';
 import { config } from '../config';
 import { badRequest, conflict, forbidden, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { adminOnly, organizationScope, requireAuth, requireOrganization } from '../middleware/auth';
+import { adminOnly, organizationScope, requireAuth, requireOrganization, superOnly } from '../middleware/auth';
 import { calculatePayroll, carryForwardFrom } from '../lib/payroll';
 import { toEmployeeDto, toPayrollDto } from '../lib/serialize';
 
 export const payrollRouter = Router();
 payrollRouter.use(requireAuth, requireOrganization);
 
-const include = { employee: { select: { id: true, empCode: true, name: true } } } as const;
+const include = { employee: { select: { id: true, empCode: true, name: true, organization: true } } } as const;
 
 function monthStatus(rows: Array<{ status: string }>): MonthPayrollStatus {
   if (rows.length === 0) return 'NOT_GENERATED';
@@ -168,11 +168,13 @@ payrollRouter.get(
     const items = rows.map(toPayrollDto);
     const t = totals(items);
 
-    const header = ['Emp Code', 'Name', 'Present', 'Half Days', 'Absent', 'Present Days', 'Daily Rate (INR)', 'Gross (INR)', 'Advances (INR)', 'Carry Forward (INR)', 'Net (INR)', 'Payable (INR)', 'Status'];
+    const showOrganization = req.user!.role === 'SUPERNOVA';
+    const header = [...(showOrganization ? ['Organization'] : []), 'Emp Code', 'Name', 'Present', 'Half Days', 'Absent', 'Present Days', 'Daily Rate (INR)', 'Gross (INR)', 'Advances (INR)', 'Carry Forward (INR)', 'Net (INR)', 'Payable (INR)', 'Status'];
     const lines = [header.map((h) => `"${h}"`).join(',')];
     for (const p of items) {
       lines.push(
         [
+          ...(showOrganization ? [csvText(p.employee.organization!.name)] : []),
           csvText(p.employee.empCode),
           csvText(p.employee.name),
           p.presentCount,
@@ -190,7 +192,7 @@ payrollRouter.get(
       );
     }
     lines.push(
-      ['"TOTAL"', '""', '', '', '', t.presentDays, '', paiseToRupeesString(t.grossPaise), paiseToRupeesString(t.advanceTotalPaise), paiseToRupeesString(t.carryForwardPaise), paiseToRupeesString(t.netPaise), paiseToRupeesString(t.payablePaise), '""'].join(','),
+      [...(showOrganization ? ['""'] : []), '"TOTAL"', '""', '', '', '', t.presentDays, '', paiseToRupeesString(t.grossPaise), paiseToRupeesString(t.advanceTotalPaise), paiseToRupeesString(t.carryForwardPaise), paiseToRupeesString(t.netPaise), paiseToRupeesString(t.payablePaise), '""'].join(','),
     );
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -200,7 +202,7 @@ payrollRouter.get(
   }),
 );
 
-async function transition(id: number, employee: { organizationId: number }, from: PayrollStatus, to: PayrollStatus, stamp: 'lockedAt' | 'paidAt') {
+async function transition(id: number, employee: { organizationId?: number }, from: PayrollStatus, to: PayrollStatus, stamp: 'lockedAt' | 'paidAt') {
   const row = await prisma.payroll.findFirst({ where: { id, employee } });
   if (!row) throw notFound('Payroll not found');
   if (row.status !== from) {
@@ -237,7 +239,7 @@ payrollRouter.get(
   asyncHandler(async (req, res) => {
     const id = parse(idSchema, req.params.id);
     const row = await prisma.payroll.findFirst({
-      where: { id, employee: organizationScope(req) }, include: { employee: true },
+      where: { id, employee: organizationScope(req) }, include: { employee: { include: { organization: true } } },
     });
     if (!row) throw notFound('Payroll not found');
     const user = req.user!;
@@ -251,11 +253,67 @@ payrollRouter.get(
       orderBy: [{ paidOn: 'asc' }, { id: 'asc' }],
     });
     const body: PayslipResponse = {
-      company: user.organization!.name === DEFAULT_ORGANIZATION_NAME ? config.companyName : user.organization!.name,
+      company: row.employee.organization.name === DEFAULT_ORGANIZATION_NAME ? config.companyName : row.employee.organization.name,
       payroll: toPayrollDto(row),
       employee: toEmployeeDto(row.employee),
       advances: advances.map((a) => ({ id: a.id, paidOn: a.paidOn, amountPaise: a.amountPaise, mode: a.mode as PayslipResponse['advances'][number]['mode'], note: a.note })),
     };
     res.json(body);
+  }),
+);
+
+payrollRouter.delete(
+  '/:id',
+  superOnly,
+  asyncHandler(async (req, res) => {
+    const id = parse(idSchema, req.params.id);
+    const deleted = await prisma.payroll.deleteMany({ where: { id } });
+    if (!deleted.count) throw notFound('Payroll not found');
+    res.json({ ok: true });
+  }),
+);
+
+payrollRouter.post(
+  '/:id/recalculate',
+  superOnly,
+  asyncHandler(async (req, res) => {
+    const id = parse(idSchema, req.params.id);
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.payroll.findUnique({ where: { id }, include: { employee: true } });
+      if (!row) throw notFound('Payroll not found');
+      const { from, to } = monthRange(row.year, row.month);
+      const previous = prevMonth(row.year, row.month);
+      const [attendance, advances, previousPayroll] = await Promise.all([
+        tx.attendance.findMany({ where: { employeeId: row.employeeId, date: { gte: from, lte: to } }, select: { status: true } }),
+        tx.advance.aggregate({ where: { employeeId: row.employeeId, paidOn: { gte: from, lte: to } }, _sum: { amountPaise: true } }),
+        tx.payroll.findUnique({ where: { employeeId_year_month: { employeeId: row.employeeId, ...previous } }, select: { netPaise: true } }),
+      ]);
+      const presentCount = attendance.filter((a) => a.status === 'PRESENT').length;
+      const halfDayCount = attendance.filter((a) => a.status === 'HALF_DAY').length;
+      const absentCount = attendance.filter((a) => a.status === 'ABSENT').length;
+      const result = calculatePayroll({
+        dailyRatePaise: row.employee.dailyRatePaise,
+        presentCount,
+        halfDayCount,
+        advanceTotalPaise: advances._sum.amountPaise ?? 0,
+        carryForwardPaise: carryForwardFrom(previousPayroll?.netPaise),
+      });
+      return tx.payroll.update({
+        where: { id },
+        data: {
+          presentCount, halfDayCount, absentCount,
+          presentDays: result.presentDays,
+          dailyRateSnapshotPaise: row.employee.dailyRatePaise,
+          grossPaise: result.grossPaise,
+          advanceTotalPaise: result.advanceTotalPaise,
+          carryForwardPaise: result.carryForwardPaise,
+          netPaise: result.netPaise,
+          payablePaise: result.payablePaise,
+          generatedAt: new Date(),
+        },
+        include,
+      });
+    });
+    res.json({ payroll: toPayrollDto(updated) });
   }),
 );

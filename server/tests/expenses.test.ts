@@ -31,7 +31,7 @@ describe('company expenses', () => {
     expect((await employee.post('/api/sites').send({ name: 'Nope' })).status).toBe(403);
     expect((await request(app).get('/api/expenses')).status).toBe(401);
     const nova = await loginAgent(SUPER);
-    expect((await nova.post('/api/expenses').send(expense(siteA))).status).toBe(403);
+    expect((await nova.post('/api/expenses').send(expense(siteA))).status).toBe(201);
   });
 
   it('creates, updates and deletes expenses assigned to any site', async () => {

@@ -69,13 +69,13 @@ The app ships a web manifest (with Mark Attendance / Add Advance shortcuts), mas
 
 ## Features
 
-- **Employees** — auto codes (`EMP001`…), search, status filter, edit, deactivate/reactivate (never deleted), optional employee login.
-- **Attendance** — pick a date, mark everyone Present / Half day / Absent, *Mark all Present*, bulk upsert. Future dates and locked months are blocked. Monthly grid with colour codes and per-employee totals.
-- **Advances** — add/edit/delete (blocked once that month is locked), filter by employee and date range with a running total, per-employee ledger with a running balance. Advances cannot be dated in the future (enforced in the date pickers, the shared validation and the API).
+- **Employees** — auto codes (`EMP001`…), search, status filter, edit, deactivate/reactivate, optional employee login. SuperNova can permanently delete employees and their associated records.
+- **Attendance** — pick a date, mark everyone Present / Half day / Absent, *Mark all Present*, bulk upsert. Future dates are blocked; locked months are blocked for admins. Monthly grid with colour codes and per-employee totals.
+- **Advances** — add/edit/delete (blocked for admins once that month is locked), filter by employee and date range with a running total, per-employee ledger with a running balance. Advances cannot be dated in the future (enforced in the date pickers, the shared validation and the API).
 - **Payroll** — generate for any past/current month, regenerate drafts, lock → pay, totals row, printable payslip (browser *Print → Save as PDF*), CSV export.
 - **Dashboard** — active employees, present today, advances this month, payroll status, quick actions.
 - **Organizations and roles** — admins share records with other admins in the same organization. They cannot see or change another organization's employees, attendance, advances, payroll, sites or expenses. Employees are read-only and see only their own attendance, advances and finalised (locked/paid) payslips.
-- **SuperNova** — signs into the **SuperNova** page to create organizations and add, edit or remove admins. Choose an organization in the admin form. Changing an admin's organization ends their session, and their previous records stay where they were created. SuperNova cannot access organization business data; the old global wipe and permanent employee, attendance and payroll deletion controls are no longer available.
+- **SuperNova** — sees business records across all organizations and can create, edit and delete records, including locked attendance, advances and payroll. Choose an organization when creating an employee or site. SuperNova can also manage organizations and admin and employee logins. Deleting an organization permanently deletes its admins, employee logins, employees, attendance, advances, payroll, sites and expenses. Changing an admin's organization ends their session, and their previous records stay where they were created. The old global wipe is not available.
 - **Company expense** — Admin tab to log expenses (category, description, amount, date) against an organization **site**. The current site (last used on this device, else the first) is the default and any other site can be picked; add a site from the tab if the organization does not have one yet. Filter by site, category, date range and description search; the server calculates the total for the active filters. The seed adds a `Main Site` to Default Organization.
 - **Session security** — signing out happens automatically after **10 minutes of inactivity** (mouse, keyboard, touch, scroll or API calls; shared across tabs). The auth cookie is a session cookie (dropped when the browser closes) whose token slides forward on use and expires server-side after `IDLE_TIMEOUT_MINUTES` without requests, with a hard cap of `SESSION_MAX_HOURS`. Closing a tab sends a beacon to `POST /auth/closing`, which cuts the cookie to a 30-second grace period (a reload renews it; a closed tab lets it lapse). Signing out clears the cookie, session/local storage and redirects to the login page.
 
@@ -92,14 +92,14 @@ payable       = max(net, 0)                       (a negative net is stored and 
 
 - All money is stored as **integer paise**; display uses `en-IN` grouping (`₹12,34,567.89`). Half a paisa rounds up.
 - The employee's rate at generation time is saved on the payroll row (`dailyRateSnapshotPaise`), so later rate changes never touch past payrolls.
-- `DRAFT` payrolls can be regenerated. `LOCKED` and `PAID` rows are frozen, and freeze that employee's attendance and advances for the month.
+- `DRAFT` payrolls can be regenerated. `LOCKED` and `PAID` rows freeze that employee's attendance and advances for admins. SuperNova can change or delete locked records and recalculate individual payrolls without changing their status; existing payroll snapshots and later carry-forwards are **not** automatically recalculated.
 - Carry-forward reads the previous month's row whatever its status — regenerate a later draft month after changing an earlier one.
-- Payroll is generated for all `ACTIVE` employees in the admin's organization; a month in the future cannot be generated.
+- Payroll is generated for all `ACTIVE` employees in the admin's organization, or across all organizations for SuperNova; a month in the future cannot be generated.
 - The pure calculation lives in [`server/src/lib/payroll.ts`](server/src/lib/payroll.ts) (`calculatePayroll`).
 
 ## API
 
-All routes are under `/api`. Errors return `{ "error": string, "details"?: … }` (validation errors list `path`/`message`). Business routes require an authenticated organization member; business writes require `ADMIN`.
+All routes are under `/api`. Errors return `{ "error": string, "details"?: … }` (validation errors list `path`/`message`). Business routes require an authenticated organization member or SuperNova; business writes require `ADMIN` or `SUPERNOVA`. SuperNova must supply `organizationId` when creating employees or sites.
 
 | Area | Routes |
 |---|---|
@@ -110,7 +110,7 @@ All routes are under `/api`. Errors return `{ "error": string, "details"?: … }
 | Payroll | `POST /payroll/generate` · `GET /payroll?month=&year=` · `PATCH /payroll/:id/lock` · `PATCH /payroll/:id/pay` · `GET /payroll/:id/payslip` · `GET /payroll/export?month=&year=` (CSV) |
 | Dashboard | `GET /dashboard` |
 | Expenses (Admin) | `GET /sites` · `POST /sites` · `GET /expenses?siteId=&category=&from=&to=&search=` (returns `items` + `totalPaise`) · `POST /expenses` · `PUT/DELETE /expenses/:id` |
-| SuperNova only | `GET/POST /organizations` · `GET/POST /admins` · `PUT/DELETE /admins/:id` (admin create/update requires `organizationId`) |
+| SuperNova only | `GET/POST /organizations` · `PUT/DELETE /organizations/:id` · `GET/POST /admins` · `PUT/DELETE /admins/:id` · `DELETE /employees/:id` · `DELETE /employees/:id/account` · `DELETE /attendance/:employeeId/:date` · `DELETE /payroll/:id` · `POST /payroll/:id/recalculate` · `PUT/DELETE /sites/:id` |
 
 ### Upgrading an existing database
 

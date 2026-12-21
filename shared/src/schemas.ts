@@ -43,6 +43,7 @@ export type EmployeeInput = z.infer<typeof employeeInputSchema>;
 
 export const employeeCreateSchema = employeeInputSchema.extend({
   status: z.enum(EMPLOYEE_STATUSES).default('ACTIVE'),
+  organizationId: z.number().int().positive().optional(),
 });
 export type EmployeeCreateInput = z.input<typeof employeeCreateSchema>;
 
@@ -125,6 +126,7 @@ export const advanceListQuerySchema = z.object({
 
 export const siteInputSchema = z.object({
   name: z.string().trim().min(2, 'Site name must be at least 2 characters').max(100),
+  organizationId: z.number().int().positive().optional(),
 });
 export const organizationInputSchema = z.object({
   name: z.string().trim().min(2, 'Organization name must be at least 2 characters').max(100),

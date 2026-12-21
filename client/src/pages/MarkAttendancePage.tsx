@@ -12,7 +12,8 @@ import {
 import { ApiError, api } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { useToast } from '../lib/toast';
-import { Avatar, EmptyState, ErrorState, LoadingRows, PageHeader, Spinner } from '../components/ui';
+import { useAuth } from '../lib/auth';
+import { Avatar, ConfirmDialog, EmptyState, ErrorState, LoadingRows, PageHeader, Spinner } from '../components/ui';
 import { AttendanceTabs } from './MonthlyAttendancePage';
 
 function shiftDate(iso: string, days: number) {
@@ -27,16 +28,19 @@ const OPTIONS: Array<{ value: AttendanceStatus; label: string; short: string; ac
 ];
 
 export function MarkAttendancePage() {
+  const { isSuperNova } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
   const today = todayISO();
   const [date, setDate] = useState(today);
   const [marks, setMarks] = useState<Record<number, AttendanceStatus | undefined>>({});
   const [dirty, setDirty] = useState(false);
+  const [deleting, setDeleting] = useState<EmployeeDto | null>(null);
+  const [confirmSave, setConfirmSave] = useState(false);
 
   const employees = useQuery({
-    queryKey: ['employees', { status: 'ACTIVE' }],
-    queryFn: () => api.get<{ items: EmployeeDto[] }>('/employees', { status: 'ACTIVE' }),
+    queryKey: ['employees', { status: isSuperNova ? 'ALL' : 'ACTIVE' }],
+    queryFn: () => api.get<{ items: EmployeeDto[] }>('/employees', isSuperNova ? {} : { status: 'ACTIVE' }),
   });
   const day = useQuery({
     queryKey: ['attendance', 'day', date],
@@ -52,7 +56,7 @@ export function MarkAttendancePage() {
 
   const locked = useMemo(() => new Set(day.data?.lockedEmployeeIds ?? []), [day.data]);
   const list = employees.data?.items ?? [];
-  const editable = list.filter((e) => !locked.has(e.id));
+  const editable = list.filter((e) => isSuperNova || (e.status === 'ACTIVE' && !locked.has(e.id)));
 
   const counts = useMemo(() => {
     const c = { PRESENT: 0, HALF_DAY: 0, ABSENT: 0, unmarked: 0 };
@@ -75,8 +79,19 @@ export function MarkAttendancePage() {
       void qc.invalidateQueries({ queryKey: ['attendance'] });
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
       setDirty(false);
+      setConfirmSave(false);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Could not save attendance'),
+  });
+  const remove = useMutation({
+    mutationFn: (e: EmployeeDto) => api.delete(`/attendance/${e.id}/${date}`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['attendance'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard'] });
+      setDeleting(null);
+      toast.success('Attendance deleted');
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Could not delete attendance'),
   });
 
   const set = (id: number, status: AttendanceStatus) => {
@@ -154,7 +169,7 @@ export function MarkAttendancePage() {
                   <div className="min-w-0">
                     <p className="truncate font-medium">{e.name}</p>
                     <p className="num text-xs text-muted">
-                      {e.empCode} · {e.designation}
+                      {e.empCode} · {e.designation}{isSuperNova && e.organization ? ` · ${e.organization.name}` : ''}
                     </p>
                   </div>
                   {isLocked && (
@@ -173,7 +188,7 @@ export function MarkAttendancePage() {
                         type="button"
                         role="radio"
                         aria-checked={selected}
-                        disabled={isLocked}
+                        disabled={!isSuperNova && (e.status !== 'ACTIVE' || isLocked)}
                         onClick={() => set(e.id, o.value)}
                         className={`min-h-[44px] rounded-xl border text-sm font-semibold transition-colors duration-150 disabled:opacity-50 ${
                           selected ? `${o.active} border-transparent` : 'border-line bg-surface text-muted hover:bg-sunken hover:text-ink'
@@ -184,6 +199,7 @@ export function MarkAttendancePage() {
                     );
                   })}
                 </div>
+                {isSuperNova && day.data?.records.some((r) => r.employeeId === e.id) && <button className="btn btn-ghost btn-sm text-absent" onClick={() => setDeleting(e)}>Delete</button>}
                 </div>
               </li>
             );
@@ -197,12 +213,14 @@ export function MarkAttendancePage() {
             <p className="hidden text-sm text-muted sm:block">
               {dirty ? 'You have unsaved changes.' : 'All changes saved.'} <Link className="underline" to={`/attendance/monthly?month=${month.month}&year=${month.year}`}>View month</Link>
             </p>
-            <button className="btn btn-primary w-full sm:w-auto" onClick={() => save.mutate()} disabled={!canSave}>
+            <button className="btn btn-primary w-full sm:w-auto" onClick={() => isSuperNova && editable.some((e) => locked.has(e.id) && marks[e.id]) ? setConfirmSave(true) : save.mutate()} disabled={!canSave}>
               {save.isPending ? <Spinner /> : <Save className="h-4 w-4" aria-hidden />} Save attendance
             </button>
           </div>
         </div>
       )}
+      <ConfirmDialog open={deleting !== null} title="Delete attendance?" message={`The attendance for ${deleting?.name} on ${formatDate(date)} will be permanently removed. Existing locked payroll snapshots are not recalculated.`} confirmLabel="Delete" danger busy={remove.isPending} onConfirm={() => deleting && remove.mutate(deleting)} onClose={() => setDeleting(null)} />
+      <ConfirmDialog open={confirmSave} title="Save locked attendance?" message="Locked payroll snapshots are not recalculated when attendance changes." confirmLabel="Save attendance" danger busy={save.isPending} onConfirm={() => save.mutate()} onClose={() => setConfirmSave(false)} />
 
     </>
   );
