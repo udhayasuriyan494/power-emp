@@ -1,5 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import jwt from 'jsonwebtoken';
+import { config } from '../src/config';
+import { prisma } from '../src/db';
 import { ADMIN, EMP_USER, app, createAdmin, createEmployee, createEmployeeUser, loginAgent, resetDb } from './helpers';
 
 describe('auth API', () => {
@@ -43,6 +46,36 @@ describe('auth API', () => {
     const agent = await loginAgent(ADMIN);
     expect((await agent.post('/api/auth/logout')).status).toBe(200);
     expect((await agent.get('/api/auth/me')).status).toBe(401);
+  });
+
+  it('issues a session cookie (no Max-Age/Expires) that is refreshed on authenticated requests', async () => {
+    const login = await request(app).post('/api/auth/login').send(ADMIN);
+    const cookie = (login.headers['set-cookie'] as unknown as string[])[0];
+    expect(cookie).not.toMatch(/Max-Age|Expires/i);
+    const me = await request(app).get('/api/auth/me').set('Cookie', cookie.split(';')[0]);
+    expect((me.headers['set-cookie'] as unknown as string[])[0]).toMatch(/^ems_token=/);
+  });
+
+  it('rejects tokens idle past the timeout or older than the session cap', async () => {
+    const user = await prisma.user.findFirstOrThrow();
+    const idle = jwt.sign({ sub: String(user.id) }, config.jwtSecret, { expiresIn: -10 });
+    expect((await request(app).get('/api/auth/me').set('Cookie', `ems_token=${idle}`)).status).toBe(401);
+
+    const started = Math.floor(Date.now() / 1000) - (config.sessionMaxHours * 3600 + 60);
+    const capped = jwt.sign({ sub: String(user.id), sat: started }, config.jwtSecret, { expiresIn: 600 });
+    expect((await request(app).get('/api/auth/me').set('Cookie', `ems_token=${capped}`)).status).toBe(401);
+  });
+
+  it('shortens the cookie when the page is closing, and a request renews it', async () => {
+    const agent = await loginAgent(ADMIN);
+    const closing = await agent.post('/api/auth/closing');
+    expect(closing.status).toBe(204);
+    const cookie = (closing.headers['set-cookie'] as unknown as string[])[0];
+    const token = cookie.split(';')[0].replace('ems_token=', '');
+    const { exp, iat } = jwt.decode(token) as { exp: number; iat: number };
+    expect(exp - iat).toBe(config.closeGraceSeconds);
+    expect((await agent.get('/api/auth/me')).status).toBe(200); // reload within the grace period
+    expect((await request(app).post('/api/auth/closing')).status).toBe(204); // no session: harmless
   });
 
   it('links employee users to their employee record', async () => {

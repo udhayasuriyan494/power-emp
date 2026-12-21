@@ -1,6 +1,19 @@
-import type { Advance, Employee } from '@prisma/client';
-import type { AdvanceDto, EmployeeDto, EmployeeRef, PayrollDto } from '@ems/shared';
-import type { EmployeeStatus, PaymentMode, PayrollStatus } from '@ems/shared';
+import type { Advance, Employee, Expense, Site } from '@prisma/client';
+import type { AdvanceDto, EmployeeDto, EmployeeRef, ExpenseDto, PayrollDto, SiteDto } from '@ems/shared';
+import type { EmployeeStatus, ExpenseCategory, PaymentMode, PayrollStatus } from '@ems/shared';
+
+export const toSiteDto = (s: Pick<Site, 'id' | 'name'>): SiteDto => ({ id: s.id, name: s.name });
+
+export const toExpenseDto = (e: Expense & { site: Pick<Site, 'id' | 'name'>; createdBy: { name: string } }): ExpenseDto => ({
+  id: e.id,
+  siteId: e.siteId,
+  site: toSiteDto(e.site),
+  category: e.category as ExpenseCategory,
+  description: e.description,
+  amountPaise: e.amountPaise,
+  spentOn: e.spentOn,
+  createdBy: e.createdBy.name,
+});
 
 export const toEmployeeDto = (e: Employee, hasLogin?: boolean): EmployeeDto => ({
   id: e.id,

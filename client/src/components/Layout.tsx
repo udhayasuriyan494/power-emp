@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { Banknote, CalendarCheck, LayoutDashboard, LogOut, Receipt, Sparkles, Users, type LucideIcon } from 'lucide-react';
+import { Banknote, CalendarCheck, LayoutDashboard, LogOut, Receipt, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { Avatar } from './ui';
 import { InstallButton } from './InstallButton';
@@ -17,6 +17,7 @@ const ADMIN_NAV: NavItem[] = [
   { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
   { to: '/advances', label: 'Advances', icon: Banknote },
   { to: '/payroll', label: 'Payroll', icon: Receipt },
+  { to: '/expenses', label: 'Expenses', icon: Wallet },
 ];
 
 const EMPLOYEE_NAV: NavItem[] = [
@@ -99,7 +100,7 @@ export function Layout() {
             {isSuperNova && (
               <NavLink
                 to="/supernova"
-                aria-label="SuperNova data control"
+                aria-label="SuperNova control center"
                 className={({ isActive }) => `btn btn-ghost min-h-[40px] p-2 ${isActive ? 'bg-brand-soft text-brand-strong' : ''}`}
               >
                 <Sparkles className="h-5 w-5" />

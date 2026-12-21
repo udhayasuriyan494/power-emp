@@ -25,6 +25,7 @@ model User {
   createdAt    DateTime   @default(now())
   advances     Advance[]
   attendance   Attendance[]
+  expenses     Expense[]
 }
 
 model Employee {
@@ -76,6 +77,30 @@ model Advance {
 
   @@index([employeeId, paidOn])
   @@index([paidOn])
+}
+
+model Site {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  expenses  Expense[]
+}
+
+model Expense {
+  id          Int      @id @default(autoincrement())
+  siteId      Int
+  site        Site     @relation(fields: [siteId], references: [id])
+  category    String // see EXPENSE_CATEGORIES in @ems/shared
+  description String
+  amountPaise Int
+  spentOn     String // YYYY-MM-DD
+  createdById Int
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([siteId, spentOn])
+  @@index([spentOn])
 }
 
 model Payroll {

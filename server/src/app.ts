@@ -11,6 +11,9 @@ import { advancesRouter } from './routes/advances';
 import { payrollRouter } from './routes/payroll';
 import { dashboardRouter } from './routes/dashboard';
 import { supernovaRouter } from './routes/supernova';
+import { adminsRouter } from './routes/admins';
+import { sitesRouter } from './routes/sites';
+import { expensesRouter } from './routes/expenses';
 import { errorHandler, notFoundHandler } from './middleware/common';
 
 export function createApp() {
@@ -42,6 +45,9 @@ export function createApp() {
   api.use('/payroll', payrollRouter);
   api.use('/dashboard', dashboardRouter);
   api.use('/supernova', supernovaRouter);
+  api.use('/admins', adminsRouter);
+  api.use('/sites', sitesRouter);
+  api.use('/expenses', expensesRouter);
   api.use(notFoundHandler);
   app.use('/api', api);
 

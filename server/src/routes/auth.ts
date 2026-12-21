@@ -6,7 +6,7 @@ import { prisma } from '../db';
 import { config } from '../config';
 import { unauthorized } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { AUTH_COOKIE, cookieOptions, requireAuth, signToken } from '../middleware/auth';
+import { AUTH_COOKIE, cookieOptions, readSession, requireAuth, signToken } from '../middleware/auth';
 
 export const authRouter = Router();
 
@@ -32,10 +32,7 @@ authRouter.post(
     const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
     if (!user || !ok) throw unauthorized('Invalid email or password');
 
-    res.cookie(AUTH_COOKIE, signToken(user.id), {
-      ...cookieOptions(),
-      maxAge: 8 * 60 * 60 * 1000,
-    });
+    res.cookie(AUTH_COOKIE, signToken(user.id), cookieOptions());
     const body: SessionUser = {
       id: user.id,
       email: user.email,
@@ -50,6 +47,16 @@ authRouter.post(
 authRouter.post('/logout', (_req, res) => {
   res.clearCookie(AUTH_COOKIE, cookieOptions());
   res.json({ ok: true });
+});
+
+// Sent via sendBeacon when the page is being closed or reloaded. The cookie is cut down to a short
+// grace period: a reload renews it on the first request, a closed tab lets it lapse.
+authRouter.post('/closing', (req, res) => {
+  const session = readSession(req);
+  if (session) {
+    res.cookie(AUTH_COOKIE, signToken(session.userId, session.sessionStart, config.closeGraceSeconds), cookieOptions());
+  }
+  res.status(204).end();
 });
 
 authRouter.get('/me', requireAuth, (req, res) => {

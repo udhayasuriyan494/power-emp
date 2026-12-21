@@ -1,6 +1,7 @@
 import type {
   AttendanceStatus,
   EmployeeStatus,
+  ExpenseCategory,
   PaymentMode,
   PayrollStatus,
   Role,
@@ -19,6 +20,34 @@ export interface SessionUser {
   name: string;
   role: Role;
   employeeId: number | null;
+}
+
+export interface AdminDto {
+  id: number;
+  email: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface SiteDto {
+  id: number;
+  name: string;
+}
+
+export interface ExpenseDto {
+  id: number;
+  siteId: number;
+  site: SiteDto;
+  category: ExpenseCategory;
+  description: string;
+  amountPaise: number;
+  spentOn: string;
+  createdBy: string;
+}
+
+export interface ExpenseListResponse {
+  items: ExpenseDto[];
+  totalPaise: number;
 }
 
 export interface EmployeeDto {

@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SessionUser } from '@ems/shared';
 import { ApiError, api, onUnauthorized } from './api';
 import { isAdminRole } from '@ems/shared';
+import { clearClientAuthState, useSessionGuard } from './session';
+import { useToast } from './toast';
 
 interface AuthState {
   user: SessionUser | null;
@@ -17,6 +19,7 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
+  const toast = useToast();
   const { data, isLoading } = useQuery({
     queryKey: ['me'],
     queryFn: async () => {
@@ -34,11 +37,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onUnauthorized(() => {
+        clearClientAuthState();
         qc.setQueryData(['me'], null);
         qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
       }),
     [qc],
   );
+
+  // Drops every trace of the session on this client; the redirect to /login follows from user === null
+  const endSession = useCallback(() => {
+    clearClientAuthState();
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
+    qc.setQueryData(['me'], null);
+  }, [qc]);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -52,9 +63,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await api.post('/auth/logout').catch(() => undefined);
-    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
-    qc.setQueryData(['me'], null);
-  }, [qc]);
+    endSession();
+  }, [endSession]);
+
+  useSessionGuard(Boolean(data), {
+    onIdle: () => {
+      toast.error('You were signed out after 10 minutes of inactivity.');
+      void logout();
+    },
+    onEnded: endSession,
+  });
 
   const value = useMemo<AuthState>(
     () => ({

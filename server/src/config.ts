@@ -19,7 +19,12 @@ export const config = {
   isNetlify,
   port: Number(process.env.PORT ?? 3001),
   jwtSecret: jwtSecret ?? 'insecure-dev-secret-do-not-use-in-production',
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '8h',
+  // A session dies after this many minutes without an authenticated request (the token slides forward on use)
+  idleTimeoutMinutes: Number(process.env.IDLE_TIMEOUT_MINUTES ?? 10),
+  // Hard cap on a session's total length, however active the user is
+  sessionMaxHours: Number(process.env.SESSION_MAX_HOURS ?? 8),
+  // Lifetime left on the cookie when the page reports it is closing; a reload renews it, a closed tab lets it lapse
+  closeGraceSeconds: 30,
   // Netlify is always HTTPS, so cookies are Secure there unless explicitly disabled
   cookieSecure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : isNetlify,
   companyName: process.env.COMPANY_NAME ?? 'Your Company',

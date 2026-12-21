@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   ATTENDANCE_STATUSES,
   EMPLOYEE_STATUSES,
+  EXPENSE_CATEGORIES,
   PAYMENT_MODES,
   WIPE_CONFIRMATION,
 } from './constants';
@@ -59,6 +60,19 @@ export const employeeAccountSchema = z.object({
 });
 export type EmployeeAccountInput = z.infer<typeof employeeAccountSchema>;
 
+const passwordSchema = z.string().min(8, 'Password must be at least 8 characters').max(100);
+
+export const adminCreateSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
+  email: z.string().trim().toLowerCase().email('Enter a valid email'),
+  password: passwordSchema,
+});
+export type AdminCreateInput = z.input<typeof adminCreateSchema>;
+
+/** Leaving the password out keeps the current one. */
+export const adminUpdateSchema = adminCreateSchema.extend({ password: passwordSchema.optional() });
+export type AdminUpdateInput = z.input<typeof adminUpdateSchema>;
+
 export const attendanceStatusSchema = z.enum(ATTENDANCE_STATUSES);
 
 export const attendanceQuerySchema = z
@@ -99,6 +113,28 @@ export const advanceListQuerySchema = z.object({
   employeeId: idSchema.optional(),
   from: isoDateSchema.optional(),
   to: isoDateSchema.optional(),
+});
+
+export const siteInputSchema = z.object({
+  name: z.string().trim().min(2, 'Site name must be at least 2 characters').max(100),
+});
+export type SiteInput = z.infer<typeof siteInputSchema>;
+
+export const expenseInputSchema = z.object({
+  siteId: z.number({ required_error: 'Site is required', invalid_type_error: 'Site is required' }).int().positive(),
+  category: z.enum(EXPENSE_CATEGORIES, { errorMap: () => ({ message: 'Choose a category' }) }),
+  description: z.string().trim().min(2, 'Description must be at least 2 characters').max(200),
+  amountPaise: paiseSchema,
+  spentOn: isoDateSchema.refine((d) => d <= todayISO(), 'Expense date cannot be in the future'),
+});
+export type ExpenseInput = z.input<typeof expenseInputSchema>;
+
+export const expenseListQuerySchema = z.object({
+  siteId: idSchema.optional(),
+  category: z.enum(EXPENSE_CATEGORIES).optional(),
+  from: isoDateSchema.optional(),
+  to: isoDateSchema.optional(),
+  search: z.string().trim().max(100).optional(),
 });
 
 export const monthYearSchema = z.object({

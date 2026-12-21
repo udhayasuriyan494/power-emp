@@ -23,6 +23,19 @@ export const ATTENDANCE_UNITS: Record<AttendanceStatus, number> = {
 export const PAYMENT_MODES = ['CASH', 'UPI', 'BANK'] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
 
+export const EXPENSE_CATEGORIES = [
+  'MATERIALS',
+  'TRANSPORT',
+  'FUEL',
+  'UTILITIES',
+  'RENT',
+  'MAINTENANCE',
+  'FOOD',
+  'OFFICE',
+  'OTHER',
+] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
 export const PAYROLL_STATUSES = ['DRAFT', 'LOCKED', 'PAID'] as const;
 export type PayrollStatus = (typeof PAYROLL_STATUSES)[number];
 

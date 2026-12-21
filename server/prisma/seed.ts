@@ -39,6 +39,9 @@ function statusFor(employeeIndex: number, day: number): AttendanceStatus {
 }
 
 async function main() {
+  // Expenses need at least one site; more can be added from the Company Expense tab
+  await prisma.site.upsert({ where: { name: 'Main Site' }, update: {}, create: { name: 'Main Site' } });
+
   const admin = await prisma.user.upsert({
     where: { email: ADMIN_EMAIL },
     update: {},

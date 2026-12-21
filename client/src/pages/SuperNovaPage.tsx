@@ -5,6 +5,7 @@ import { WIPE_CONFIRMATION, type DataStats } from '@ems/shared';
 import { ApiError, api } from '../lib/api';
 import { useToast } from '../lib/toast';
 import { ErrorState, Modal, PageHeader, Skeleton, Spinner } from '../components/ui';
+import { AdminManagement } from './AdminManagement';
 
 const LABELS: Array<{ key: keyof DataStats; label: string }> = [
   { key: 'employees', label: 'Employees' },
@@ -23,9 +24,9 @@ export function SuperNovaPage() {
 
   return (
     <>
-      <PageHeader eyebrow="SuperNova" title="Data control">
+      <PageHeader eyebrow="SuperNova" title="Control center">
         <p className="mt-2 max-w-xl text-sm text-muted">
-          Only SuperNova can permanently delete records. Use the trash buttons on the Employees, Attendance, Advances and Payroll pages
+          Only SuperNova can manage Admin accounts and permanently delete records. Use the trash buttons on the Employees, Attendance, Advances and Payroll pages
           to remove individual records, or wipe everything here.
         </p>
       </PageHeader>
@@ -49,6 +50,8 @@ export function SuperNovaPage() {
           ))}
         </div>
       )}
+
+      <AdminManagement />
 
       <section className="mt-8 rounded-2xl border border-absent/40 bg-absent-soft/40 p-5 sm:p-6" aria-labelledby="danger-title">
         <div className="flex items-start gap-3">

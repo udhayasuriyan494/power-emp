@@ -10,6 +10,8 @@ export const SUPER = { email: 'supernova@company.com', password: 'SuperNova@123'
 export const EMP_USER = { email: 'emp1@company.com', password: 'Employee@123' };
 
 export async function resetDb() {
+  await prisma.expense.deleteMany();
+  await prisma.site.deleteMany();
   await prisma.payroll.deleteMany();
   await prisma.advance.deleteMany();
   await prisma.attendance.deleteMany();

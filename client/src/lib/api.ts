@@ -24,10 +24,22 @@ export class ApiError extends Error {
 type Query = Record<string, string | number | undefined | null>;
 
 const UNAUTHORIZED_EVENT = 'ems:unauthorized';
+const ACTIVITY_EVENT = 'ems:api-activity';
 
 export function onUnauthorized(handler: () => void) {
   window.addEventListener(UNAUTHORIZED_EVENT, handler);
   return () => window.removeEventListener(UNAUTHORIZED_EVENT, handler);
+}
+
+/** Fires for every API request, so the inactivity timer counts server calls as activity. */
+export function onApiActivity(handler: () => void) {
+  window.addEventListener(ACTIVITY_EVENT, handler);
+  return () => window.removeEventListener(ACTIVITY_EVENT, handler);
+}
+
+/** Tells the server the page is closing so the session cookie is cut short (see POST /auth/closing). */
+export function notifyClosing() {
+  navigator.sendBeacon?.('/api/auth/closing');
 }
 
 function buildUrl(path: string, query?: Query) {
@@ -41,6 +53,7 @@ function buildUrl(path: string, query?: Query) {
 
 async function request<T>(method: string, path: string, body?: unknown, query?: Query): Promise<T> {
   let res: Response;
+  window.dispatchEvent(new Event(ACTIVITY_EVENT));
   try {
     res = await fetch(buildUrl(path, query), {
       method,

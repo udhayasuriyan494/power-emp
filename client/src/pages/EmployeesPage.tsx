@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Pencil, Plus, Power, Search, Trash2, UserPlus } from 'lucide-react';
 import {
@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom';
 import { ApiError, api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatDate } from '../lib/format';
+import { useDebounced } from '../lib/useDebounced';
 import { useToast } from '../lib/toast';
 import {
   Avatar,
@@ -30,15 +31,6 @@ import {
 } from '../components/ui';
 
 type StatusFilter = 'ALL' | EmployeeStatus;
-
-function useDebounced<T>(value: T, ms = 250) {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = window.setTimeout(() => setV(value), ms);
-    return () => window.clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
 
 export function EmployeesPage() {
   const toast = useToast();

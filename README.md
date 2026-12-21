@@ -61,7 +61,9 @@ Open <http://localhost:5173> and sign in.
 
 - Deploy behind HTTPS (set `COOKIE_SECURE="true"`), build the client (`npm run build`) and run `npm start`; or tunnel it with a tool such as `ngrok`/`cloudflared`.
 - **Android / Chrome / Edge:** tap the **Install** button in the header (or the browser menu → *Install app*).
-- **iPhone / Safari:** Share → **Add to Home Screen**.
+- **iPhone / Safari:** tap **Install** in the header for step-by-step instructions (Share → **Add to Home Screen**).
+
+The Install button is hidden when the app is already installed (running in standalone mode, or the browser reported `appinstalled`) and on browsers that cannot install it.
 
 The app ships a web manifest (with Mark Attendance / Add Advance shortcuts), maskable icons and a small service worker that caches only the app shell — API data is never cached.
 
@@ -73,7 +75,9 @@ The app ships a web manifest (with Mark Attendance / Add Advance shortcuts), mas
 - **Payroll** — generate for any past/current month, regenerate drafts, lock → pay, totals row, printable payslip (browser *Print → Save as PDF*), CSV export.
 - **Dashboard** — active employees, present today, advances this month, payroll status, quick actions.
 - **Roles** — `SUPERNOVA` > `ADMIN` > `EMPLOYEE`. `ADMIN` has full day-to-day access; `EMPLOYEE` is read-only and sees only their own attendance, advances and finalised (locked/paid) payslips.
-- **SuperNova** — everything an Admin can do, plus permanent deletion of any record: an employee together with all their data, a single attendance record, an advance, a payroll row or a whole month's payroll, **including locked/paid months**, and a *Wipe all data* button (type `DELETE ALL DATA`; Admin and SuperNova accounts are kept). Admins can only deactivate. The controls appear only for SuperNova (trash buttons on each page plus the **SuperNova** page).
+- **SuperNova** — everything an Admin can do, plus permanent deletion of any record: an employee together with all their data, a single attendance record, an advance, a payroll row or a whole month's payroll, **including locked/paid months**, and a *Wipe all data* button (type `DELETE ALL DATA`; Admin and SuperNova accounts are kept). Admins can only deactivate. The controls appear only for SuperNova (trash buttons on each page plus the **SuperNova** page). SuperNova also creates, edits (name, email, optional new password) and deletes **Admin** accounts from the *Administrators* section of that page; deleting an admin ends their session and reassigns the advances and expenses they recorded to the SuperNova who deleted them.
+- **Company expense** — Admin/SuperNova tab to log expenses (category, description, amount, date) against a **site**. The current site (last used on this device, else the first) is the default and any other site can be picked; new sites can be added from the tab. Filter by site, category, date range and description search; the total is calculated by the server for the active filters and refreshes after every add/edit/delete. Sites are seeded with a `Main Site`.
+- **Session security** — signing out happens automatically after **10 minutes of inactivity** (mouse, keyboard, touch, scroll or API calls; shared across tabs). The auth cookie is a session cookie (dropped when the browser closes) whose token slides forward on use and expires server-side after `IDLE_TIMEOUT_MINUTES` without requests, with a hard cap of `SESSION_MAX_HOURS`. Closing a tab sends a beacon to `POST /auth/closing`, which cuts the cookie to a 30-second grace period (a reload renews it; a closed tab lets it lapse). Signing out clears the cookie, session/local storage and redirects to the login page.
 
 ### Payroll rules
 
@@ -99,13 +103,14 @@ All routes are under `/api`, return JSON, and fail with `{ "error": string, "det
 
 | Area | Routes |
 |---|---|
-| Auth | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` |
+| Auth | `POST /auth/login` · `POST /auth/logout` · `POST /auth/closing` (sendBeacon on page close) · `GET /auth/me` |
 | Employees | `GET/POST /employees` · `GET/PUT /employees/:id` · `PATCH /employees/:id/status` · `PUT /employees/:id/account` (create/reset login) |
 | Attendance | `GET /attendance?date=` or `?month=&year=` · `POST /attendance/bulk` |
 | Advances | `GET /advances?employeeId=&from=&to=` · `POST /advances` · `PUT/DELETE /advances/:id` · `GET /advances/ledger/:employeeId` |
 | Payroll | `POST /payroll/generate` · `GET /payroll?month=&year=` · `PATCH /payroll/:id/lock` · `PATCH /payroll/:id/pay` · `GET /payroll/:id/payslip` · `GET /payroll/export?month=&year=` (CSV) |
 | Dashboard | `GET /dashboard` |
-| SuperNova only | `DELETE /employees/:id` · `DELETE /attendance/:employeeId/:date` · `DELETE /payroll/:id` · `DELETE /payroll/month?month=&year=` · `GET /supernova/stats` · `POST /supernova/wipe` `{ "confirm": "DELETE ALL DATA" }` (`DELETE /advances/:id` is also allowed for Admins, but only SuperNova can delete in a locked month) |
+| Expenses (Admin) | `GET /sites` · `POST /sites` · `GET /expenses?siteId=&category=&from=&to=&search=` (returns `items` + `totalPaise`) · `POST /expenses` · `PUT/DELETE /expenses/:id` |
+| SuperNova only | `GET/POST /admins` · `PUT/DELETE /admins/:id` · `DELETE /employees/:id` · `DELETE /attendance/:employeeId/:date` · `DELETE /payroll/:id` · `DELETE /payroll/month?month=&year=` · `GET /supernova/stats` · `POST /supernova/wipe` `{ "confirm": "DELETE ALL DATA" }` (`DELETE /advances/:id` is also allowed for Admins, but only SuperNova can delete in a locked month) |
 
 ## Deploy to Netlify
 
