@@ -15,8 +15,8 @@ import { SuperNovaPage } from './pages/SuperNovaPage';
 import { ExpensesPage } from './pages/ExpensesPage';
 
 function AttendanceIndex() {
-  const { isAdmin } = useAuth();
-  return isAdmin ? <MarkAttendancePage /> : <MonthlyAttendancePage />;
+  const { isAdmin, isSuperNova } = useAuth();
+  return isAdmin && !isSuperNova ? <MarkAttendancePage /> : <MonthlyAttendancePage />;
 }
 
 function RequireAuth({ admin, superNova }: { admin?: boolean; superNova?: boolean }) {

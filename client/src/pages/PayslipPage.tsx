@@ -49,7 +49,7 @@ export function PayslipPage() {
         <section className="grid gap-x-8 gap-y-3 border-b border-line px-6 py-5 text-sm sm:grid-cols-2 sm:px-8">
           <Detail label="Employee" value={e.name} />
           <Detail label="Employee code" value={e.empCode} num />
-          <Detail label="Designation" value={e.designation} />
+          <Detail label="Place" value={e.designation} />
           <Detail label="Date of joining" value={formatDate(e.joinDate)} />
         </section>
 

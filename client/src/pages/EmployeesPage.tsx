@@ -45,6 +45,7 @@ export function EmployeesPage() {
   const [toggling, setToggling] = useState<EmployeeDto | null>(null);
   const [deleting, setDeleting] = useState<EmployeeDto | null>(null);
   const [deletingLogin, setDeletingLogin] = useState<EmployeeDto | null>(null);
+  const [orgFilter, setOrgFilter] = useState('');
   const debounced = useDebounced(search);
 
   const list = useQuery({
@@ -68,7 +69,9 @@ export function EmployeesPage() {
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Update failed'),
   });
 
-  const items = list.data?.items ?? [];
+  const orgList = useQuery({ queryKey: ['organizations'], queryFn: () => api.get<{ items: OrganizationDto[] }>('/organizations'), enabled: isSuperNova });
+  const allItems = list.data?.items ?? [];
+  const items = orgFilter ? allItems.filter((e) => String(e.organization?.id) === orgFilter) : allItems;
   const remove = useMutation({
     mutationFn: ({ employee, account }: { employee: EmployeeDto; account: boolean }) =>
       api.delete(`/employees/${employee.id}${account ? '/account' : ''}`),
@@ -105,6 +108,12 @@ export function EmployeesPage() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
+        {isSuperNova && (
+          <select className="field sm:w-56" aria-label="Filter by organization" value={orgFilter} onChange={(e) => setOrgFilter(e.target.value)}>
+            <option value="">All organizations</option>
+            {(orgList.data?.items ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        )}
         <div className="inline-flex rounded-xl border border-line bg-surface p-1" role="group" aria-label="Filter by status">
           {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((s) => (
             <button
@@ -128,11 +137,11 @@ export function EmployeesPage() {
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : items.length === 0 ? (
         <EmptyState
-          title={debounced || status !== 'ALL' ? 'No matching employees' : 'No employees yet'}
-          hint={debounced || status !== 'ALL' ? 'Try a different search or filter.' : 'Add your first employee to start marking attendance.'}
+          title={debounced || status !== 'ALL' || orgFilter ? 'No matching employees' : 'No employees yet'}
+          hint={debounced || status !== 'ALL' || orgFilter ? 'Try a different search or filter.' : 'Add your first employee to start marking attendance.'}
           icon={<UserPlus className="h-6 w-6" aria-hidden />}
           action={
-            !debounced && status === 'ALL' ? (
+            !debounced && status === 'ALL' && !orgFilter ? (
               <button className="btn btn-primary" onClick={() => setEditing('new')}>
                 <Plus className="h-4 w-4" aria-hidden /> Add employee
               </button>
@@ -149,7 +158,7 @@ export function EmployeesPage() {
               <tr>
                 <th scope="col">Employee</th>
                 <th scope="col">Phone</th>
-                <th scope="col">Designation</th>
+                <th scope="col">Place</th>
                 <th scope="col">Joined</th>
                 <th scope="col" className="right">
                   Daily rate
@@ -178,7 +187,7 @@ export function EmployeesPage() {
                   <td data-label="Phone" className="num">
                     {e.phone}
                   </td>
-                  <td data-label="Designation">{e.designation}</td>
+                  <td data-label="Place">{e.designation}</td>
                   <td data-label="Joined">{formatDate(e.joinDate)}</td>
                   <td data-label="Daily rate" className="num right">
                     {formatINR(e.dailyRatePaise)}
@@ -306,7 +315,7 @@ function EmployeeForm({ employee, onDone }: { employee: EmployeeDto | null; onDo
       <TextField label="Full name" name="name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} required autoFocus />
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Phone" name="phone" type="tel" inputMode="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} error={errors.phone} required />
-        <TextField label="Designation" name="designation" autoComplete="off" value={designation} onChange={(e) => setDesignation(e.target.value)} error={errors.designation} required />
+        <TextField label="Place" name="designation" autoComplete="off" value={designation} onChange={(e) => setDesignation(e.target.value)} error={errors.designation} required />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Join date" name="joinDate" type="date" value={joinDate} onChange={(e) => setJoinDate(e.target.value)} error={errors.joinDate} required />

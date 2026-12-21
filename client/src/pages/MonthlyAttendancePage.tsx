@@ -18,8 +18,8 @@ import { formatDays } from '../lib/format';
 import { Avatar, EmptyState, ErrorState, LoadingRows, MonthPicker, PageHeader } from '../components/ui';
 
 export function AttendanceTabs() {
-  const { isAdmin } = useAuth();
-  if (!isAdmin) return null;
+  const { isAdmin, isSuperNova } = useAuth();
+  if (!isAdmin || isSuperNova) return null;
   const cls = ({ isActive }: { isActive: boolean }) =>
     `min-h-[40px] flex-1 rounded-lg px-4 py-2 text-center text-sm font-medium transition-colors sm:flex-none ${
       isActive ? 'bg-brand text-brand-on' : 'text-muted hover:text-ink'
@@ -68,10 +68,10 @@ export function MonthlyAttendancePage() {
       m.set(Number(r.date.slice(8, 10)), r.status);
       byEmp.set(r.employeeId, m);
     }
-    const people: Array<{ id: number; name: string; code?: string }> = isAdmin
+    const people: Array<{ id: number; name: string; code?: string; joinDate?: string }> = isAdmin
       ? (employees.data?.items ?? [])
           .filter((e) => e.status === 'ACTIVE' || byEmp.has(e.id))
-          .map((e) => ({ id: e.id, name: e.name, code: `${e.empCode}${isSuperNova && e.organization ? ` · ${e.organization.name}` : ''}` }))
+          .map((e) => ({ id: e.id, name: e.name, joinDate: e.joinDate, code: `${e.empCode}${isSuperNova && e.organization ? ` · ${e.organization.name}` : ''}` }))
       : user?.employeeId
         ? [{ id: user.employeeId, name: user.name }]
         : [];
@@ -147,6 +147,10 @@ export function MonthlyAttendancePage() {
                   </th>
                   {dayNumbers.map((d) => {
                     const s = r.days.get(d);
+                    const iso = toISODate(year, month, d);
+                    if (!s && ((r.joinDate && iso < r.joinDate) || iso > today)) {
+                      return <td key={d} className="!p-1 text-center" aria-hidden />;
+                    }
                     return (
                       <td key={d} className="!p-1 text-center">
                         {s ? (
