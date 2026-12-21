@@ -170,7 +170,8 @@
   body { background: white; color: black; }
   .no-print { display: none !important; }
   .card { box-shadow: none; border-color: #ccc; }
-  @page { margin: 14mm; }
+  @page { margin: 0; }
+  #root { padding: 14mm; }
 }
 
 @media (prefers-reduced-motion: reduce) {

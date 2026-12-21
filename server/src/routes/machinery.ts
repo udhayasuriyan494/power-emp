@@ -18,7 +18,7 @@ import { containsInsensitive } from '../lib/dialect';
 export const machineryRouter = Router();
 machineryRouter.use(requireAuth, adminOnly, requireOrganization);
 
-const include = { organization: { select: { id: true, name: true } } } as const;
+const include = { organization: { select: { id: true, name: true, contact: true } } } as const;
 type Row = Prisma.MachineryRentalGetPayload<{ include: typeof include }>;
 
 const toDto = (r: Row): MachineryRentalDto => ({

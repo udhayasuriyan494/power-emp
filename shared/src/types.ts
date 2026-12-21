@@ -52,6 +52,7 @@ export interface SessionUser {
 export interface OrganizationDto {
   id: number;
   name: string;
+  contact?: string | null;
 }
 
 export interface AdminDto {

@@ -258,7 +258,7 @@ function RentalForm({ rental, onDone }: { rental: MachineryRentalDto | null; onD
           {RENTAL_UNITS.map((u) => <option key={u} value={u}>{u === 'HOUR' ? 'Hour' : 'Day'}</option>)}
         </SelectField>
         <MoneyField label={`Rate per ${UNIT_LABEL[unit]}`} valuePaise={rate} onChange={setRate} error={errors.ratePaise} required />
-        <TextField label={`${unit === 'HOUR' ? 'Hours' : 'Days'} used`} type="number" inputMode="decimal" step="0.01" min="0" value={quantity} onChange={(e) => setQuantity(e.target.value)} error={errors.quantity} required />
+        <TextField label={`${unit === 'HOUR' ? 'Hours' : 'Days'} used`} type="number" inputMode="decimal" step="1" min="0" value={quantity} onChange={(e) => setQuantity(e.target.value)} error={errors.quantity} required />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Start date" type="date" value={startDate} max={todayISO()} onChange={(e) => setStartDate(e.target.value > todayISO() ? todayISO() : e.target.value)} error={errors.startDate} required />
@@ -324,8 +324,10 @@ function BillView({ rental: r, onBack }: { rental: MachineryRentalDto; onBack: (
       <article className="card mx-auto max-w-3xl overflow-hidden" aria-label={`Bill ${r.billNo}`}>
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line bg-brand-soft px-6 py-5">
           <div>
-            <p className="eyebrow !text-brand-strong">Machinery rental bill</p>
-            <p className="font-display text-2xl font-semibold">{r.organization.name}</p>
+            <p className="font-display text-2xl font-bold">Well Contractor Management</p>
+            <p className="font-semibold">{r.organization.name}</p>
+            {r.organization.contact && <p className="whitespace-pre-line text-sm text-muted">{r.organization.contact}</p>}
+            <p className="eyebrow mt-2 !text-brand-strong">Machinery rental bill</p>
           </div>
           <div className="text-right">
             <p className="num font-display text-xl font-semibold">{r.billNo}</p>

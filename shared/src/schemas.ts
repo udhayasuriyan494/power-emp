@@ -139,6 +139,7 @@ export const siteInputSchema = z.object({
 });
 export const organizationInputSchema = z.object({
   name: z.string().trim().min(2, 'Organization name must be at least 2 characters').max(100),
+    contact: z.string().trim().max(300).optional().transform((v) => v || null),
 });
 export type SiteInput = z.infer<typeof siteInputSchema>;
 

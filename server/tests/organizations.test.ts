@@ -22,7 +22,7 @@ describe('organization access', () => {
     const created = await nova.post('/api/organizations').send({ name: 'Second Team' });
     expect(created.status).toBe(201);
     const { id: organizationId } = created.body.organization;
-    expect((await nova.get('/api/organizations')).body.items).toContainEqual({ id: organizationId, name: 'Second Team' });
+    expect((await nova.get('/api/organizations')).body.items).toContainEqual(expect.objectContaining({ id: organizationId, name: 'Second Team' }));
     const assigned = await nova.post('/api/admins').send({ ...manager, organizationId: DEFAULT_ORG_ID });
     expect(assigned.status).toBe(201);
 
@@ -35,7 +35,7 @@ describe('organization access', () => {
     })).toHaveProperty('status', 200);
     expect(await before.get('/api/employees')).toHaveProperty('status', 401);
     const after = await loginAgent(manager);
-    expect((await after.get('/api/auth/me')).body.user.organization).toEqual({ id: organizationId, name: 'Second Team' });
+    expect((await after.get('/api/auth/me')).body.user.organization).toMatchObject({ id: organizationId, name: 'Second Team' });
     expect((await after.get('/api/employees')).body.items).toEqual([]);
     expect(await admin.get(`/api/employees/${emp.body.employee.id}`)).toHaveProperty('status', 200);
   });
@@ -150,7 +150,7 @@ describe('organization access', () => {
     expect(await nova.post('/api/sites').send({ name: 'Depot' })).toHaveProperty('status', 400);
     const own = (await admin.post('/api/employees').send(employeeInput)).body.employee;
     const foreign = (await nova.post('/api/employees').send({ ...employeeInput, organizationId: org.id })).body.employee;
-    expect(foreign.organization).toEqual({ id: org.id, name: org.name });
+    expect(foreign.organization).toMatchObject({ id: org.id, name: org.name });
     expect((await nova.get('/api/employees')).body.items).toHaveLength(2);
     expect((await admin.get('/api/employees')).body.items.map((e: { id: number }) => e.id)).toEqual([own.id]);
     expect((await other.get('/api/employees')).body.items.map((e: { id: number }) => e.id)).toEqual([foreign.id]);

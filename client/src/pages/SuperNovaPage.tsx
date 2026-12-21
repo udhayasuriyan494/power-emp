@@ -11,6 +11,7 @@ export function SuperNovaPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const [name, setName] = useState('');
+  const [contact, setContact] = useState('');
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<OrganizationDto | null>(null);
   const [deleting, setDeleting] = useState<OrganizationDto | null>(null);
@@ -20,9 +21,10 @@ export function SuperNovaPage() {
   });
   const items = organizations.data?.items ?? [];
   const create = useMutation({
-    mutationFn: (body: { name: string }) => editing ? api.put(`/organizations/${editing.id}`, body) : api.post('/organizations', body),
+    mutationFn: (body: { name: string; contact?: string | null }) => editing ? api.put(`/organizations/${editing.id}`, body) : api.post('/organizations', body),
     onSuccess: () => {
       setName('');
+      setContact('');
       setEditing(null);
       void qc.invalidateQueries({ queryKey: ['organizations'] });
       toast.success('Organization saved');
@@ -41,7 +43,7 @@ export function SuperNovaPage() {
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    const parsed = organizationInputSchema.safeParse({ name });
+    const parsed = organizationInputSchema.safeParse({ name, contact });
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
       return;
@@ -59,10 +61,13 @@ export function SuperNovaPage() {
           <div className="w-full max-w-sm">
             <TextField label="Organization name" value={name} onChange={(e) => setName(e.target.value)} error={error} required />
           </div>
+          <div className="w-full max-w-sm">
+            <TextField label="Contact info (phone / address, shown on bills)" value={contact} onChange={(e) => setContact(e.target.value)} />
+          </div>
           <button className="btn btn-primary sm:mt-6" disabled={create.isPending}>
             {create.isPending ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden />} {editing ? 'Save organization' : 'Create organization'}
           </button>
-          {editing && <button type="button" className="btn btn-secondary sm:mt-6" onClick={() => { setEditing(null); setName(''); setError(''); }}>Cancel</button>}
+          {editing && <button type="button" className="btn btn-secondary sm:mt-6" onClick={() => { setEditing(null); setName(''); setContact(''); setError(''); }}>Cancel</button>}
         </form>
         {organizations.isLoading ? (
           <LoadingRows rows={2} label="Loading organizations" />
@@ -71,9 +76,9 @@ export function SuperNovaPage() {
         ) : items.length ? (
           <ul className="divide-y divide-line">
             {items.map((organization) => <li key={organization.id} className="flex items-center justify-between gap-2 py-2">
-              <span>{organization.name}</span>
+              <span>{organization.name}{organization.contact && <span className="block text-xs text-muted">{organization.contact}</span>}</span>
               <span className="flex gap-2">
-                <button className="btn btn-ghost btn-sm" onClick={() => { setEditing(organization); setName(organization.name); setError(''); }}>Rename</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => { setEditing(organization); setName(organization.name); setContact(organization.contact ?? ''); setError(''); }}>Edit</button>
                 <button className="btn btn-ghost btn-sm text-absent" onClick={() => setDeleting(organization)}>Delete</button>
               </span>
             </li>)}
