@@ -16,6 +16,8 @@ declare module 'express-serve-static-core' {
 interface SessionPayload extends jwt.JwtPayload {
   /** When the sign-in happened (epoch seconds); the session cannot outlive this + sessionMaxHours. */
   sat?: number;
+  /** Id of the sign-in; must match User.sessionId so only the newest login stays valid. */
+  sid?: string;
 }
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -24,8 +26,15 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
  * Tokens are short-lived (the idle timeout) and re-issued on every authenticated request,
  * so a session that sees no activity for the idle timeout simply expires.
  */
-export function signToken(userId: number, sessionStart = nowSeconds(), ttlSeconds = config.idleTimeoutMinutes * 60): string {
-  return jwt.sign({ sub: String(userId), sat: sessionStart }, config.jwtSecret, { expiresIn: ttlSeconds });
+export function signToken(
+  userId: number,
+  sessionId: string | null,
+  sessionStart = nowSeconds(),
+  ttlSeconds = config.idleTimeoutMinutes * 60,
+): string {
+  return jwt.sign({ sub: String(userId), sat: sessionStart, ...(sessionId ? { sid: sessionId } : {}) }, config.jwtSecret, {
+    expiresIn: ttlSeconds,
+  });
 }
 
 /** Session cookie: no Max-Age/Expires, so browsers drop it when they close. */
@@ -39,14 +48,14 @@ export function cookieOptions() {
 }
 
 /** Verifies the auth cookie and returns its payload, or null if missing/invalid/expired/over the hard cap. */
-export function readSession(req: Request): { userId: number; sessionStart: number } | null {
+export function readSession(req: Request): { userId: number; sessionStart: number; sessionId: string | null } | null {
   const token = req.cookies?.[AUTH_COOKIE];
   if (!token) return null;
   try {
     const payload = jwt.verify(token, config.jwtSecret) as SessionPayload;
     const sessionStart = payload.sat ?? payload.iat ?? 0;
     if (nowSeconds() - sessionStart > config.sessionMaxHours * 3600) return null;
-    return { userId: Number(payload.sub), sessionStart };
+    return { userId: Number(payload.sub), sessionStart, sessionId: payload.sid ?? null };
   } catch {
     return null;
   }
@@ -59,8 +68,11 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     if (!session) throw unauthorized('Session expired, please sign in again');
     const user = await prisma.user.findUnique({ where: { id: session.userId } });
     if (!user) throw unauthorized('Session expired, please sign in again');
+    if ((user.sessionId ?? null) !== session.sessionId) {
+      throw unauthorized('You were signed out because this account signed in on another device');
+    }
     // Slide the idle window forward
-    res.cookie(AUTH_COOKIE, signToken(user.id, session.sessionStart), cookieOptions());
+    res.cookie(AUTH_COOKIE, signToken(user.id, user.sessionId, session.sessionStart), cookieOptions());
     req.user = {
       id: user.id,
       email: user.email,

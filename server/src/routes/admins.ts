@@ -59,7 +59,7 @@ adminsRouter.put(
     await assertEmailFree(email, id);
     const admin = await prisma.user.update({
       where: { id },
-      data: { name, email, ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}) },
+      data: { name, email, ...(password ? { passwordHash: await bcrypt.hash(password, 10), sessionId: null } : {}) },
     });
     res.json({ admin: toAdminDto(admin) });
   }),

@@ -23,6 +23,8 @@ model User {
   employeeId   Int?       @unique
   employee     Employee?  @relation(fields: [employeeId], references: [id])
   createdAt    DateTime   @default(now())
+  // Random id of the one allowed active sign-in; a newer login replaces it and ends older sessions
+  sessionId    String?
   advances     Advance[]
   attendance   Attendance[]
   expenses     Expense[]

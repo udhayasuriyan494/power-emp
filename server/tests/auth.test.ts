@@ -107,6 +107,17 @@ describe('auth API', () => {
     await loginAgent({ email: 'nova@company.com', password: 'Nova@12345' });
   });
 
+  it('allows only one active sign-in per account: the newest login wins', async () => {
+    const laptop = await loginAgent(ADMIN);
+    expect((await laptop.get('/api/auth/me')).status).toBe(200);
+    const phone = await loginAgent(ADMIN);
+    expect((await phone.get('/api/auth/me')).status).toBe(200);
+    const old = await laptop.get('/api/auth/me');
+    expect(old.status).toBe(401);
+    expect(old.body.error).toMatch(/another device/);
+    expect((await phone.get('/api/auth/me')).status).toBe(200);
+  });
+
   it('keeps account changes away from employees and duplicate emails', async () => {
     const emp = await createEmployee();
     await createEmployeeUser(emp.id);

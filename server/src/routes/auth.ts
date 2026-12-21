@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { accountUpdateSchema, loginSchema, type SessionUser } from '@ems/shared';
 import { prisma } from '../db';
@@ -32,7 +33,10 @@ authRouter.post(
     const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
     if (!user || !ok) throw unauthorized('Invalid email or password');
 
-    res.cookie(AUTH_COOKIE, signToken(user.id), cookieOptions());
+    // A new sign-in replaces the previous one: older devices fail their next request
+    const sessionId = randomUUID();
+    await prisma.user.update({ where: { id: user.id }, data: { sessionId } });
+    res.cookie(AUTH_COOKIE, signToken(user.id, sessionId), cookieOptions());
     const body: SessionUser = {
       id: user.id,
       email: user.email,
@@ -54,7 +58,7 @@ authRouter.post('/logout', (_req, res) => {
 authRouter.post('/closing', (req, res) => {
   const session = readSession(req);
   if (session) {
-    res.cookie(AUTH_COOKIE, signToken(session.userId, session.sessionStart, config.closeGraceSeconds), cookieOptions());
+    res.cookie(AUTH_COOKIE, signToken(session.userId, session.sessionId, session.sessionStart, config.closeGraceSeconds), cookieOptions());
   }
   res.status(204).end();
 });
@@ -80,7 +84,7 @@ authRouter.put(
     if (taken && taken.id !== user.id) throw conflict('That email is already in use');
     await prisma.user.update({
       where: { id: user.id },
-      data: { email, ...(newPassword ? { passwordHash: await bcrypt.hash(newPassword, 10) } : {}) },
+      data: { email, sessionId: null, ...(newPassword ? { passwordHash: await bcrypt.hash(newPassword, 10) } : {}) },
     });
     res.clearCookie(AUTH_COOKIE, cookieOptions());
     res.json({ ok: true });
