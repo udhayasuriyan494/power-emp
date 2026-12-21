@@ -112,6 +112,8 @@ describe('auth API', () => {
     expect((await laptop.get('/api/auth/me')).status).toBe(200);
     const phone = await loginAgent(ADMIN);
     expect((await phone.get('/api/auth/me')).status).toBe(200);
+    expect((await laptop.get('/api/auth/session-check')).status).toBe(401);
+    expect((await phone.get('/api/auth/session-check')).status).toBe(204);
     const old = await laptop.get('/api/auth/me');
     expect(old.status).toBe(401);
     expect(old.body.error).toMatch(/another device/);

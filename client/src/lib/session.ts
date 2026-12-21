@@ -6,6 +6,7 @@ export const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 // (typing, scrolling) pings it at most this often so the two clocks stay in step.
 const KEEPALIVE_MS = 2 * 60 * 1000;
 const CHECK_MS = 15 * 1000;
+const SESSION_CHECK_MS = 10 * 1000;
 const WRITE_THROTTLE_MS = 5 * 1000;
 
 const ACTIVITY_KEY = 'ems:lastActivity';
@@ -74,6 +75,20 @@ export function useSessionGuard(active: boolean, handlers: { onIdle: () => void;
         if (e instanceof ApiError && e.status === 401 && !stopped) handlersRef.current.onEnded();
       });
     };
+    // Detects a newer sign-in on another device without counting as activity or extending the session
+    const checkSession = async () => {
+      if (stopped || document.visibilityState === 'hidden') return;
+      try {
+        const res = await fetch('/api/auth/session-check', { credentials: 'same-origin', cache: 'no-store' });
+        if (res.status === 401 && !stopped) {
+          stopped = true;
+          handlersRef.current.onEnded();
+        }
+      } catch {
+        // offline; retry on the next tick
+      }
+    };
+    const onFocus = () => void checkSession();
     const onUserActivity = () => {
       touch();
       if (Date.now() - lastPing > KEEPALIVE_MS) ping();
@@ -117,6 +132,7 @@ export function useSessionGuard(active: boolean, handlers: { onIdle: () => void;
       }
       if (stopped) return;
       checkIdle();
+      void checkSession();
       // Coming back within the grace period renews the session; after it, this 401s and signs out.
       if (isTouchDevice() && !stopped) {
         touch();
@@ -126,6 +142,8 @@ export function useSessionGuard(active: boolean, handlers: { onIdle: () => void;
 
     touch();
     const timer = window.setInterval(checkIdle, CHECK_MS);
+    const sessionTimer = window.setInterval(() => void checkSession(), SESSION_CHECK_MS);
+    window.addEventListener('focus', onFocus);
     const offApi = onApiActivity(touch);
     for (const ev of DOM_ACTIVITY_EVENTS) window.addEventListener(ev, onUserActivity, { passive: true });
     window.addEventListener('storage', onStorage);
@@ -135,6 +153,8 @@ export function useSessionGuard(active: boolean, handlers: { onIdle: () => void;
     return () => {
       stopped = true;
       window.clearInterval(timer);
+      window.clearInterval(sessionTimer);
+      window.removeEventListener('focus', onFocus);
       offApi();
       for (const ev of DOM_ACTIVITY_EVENTS) window.removeEventListener(ev, onUserActivity);
       window.removeEventListener('storage', onStorage);

@@ -63,6 +63,21 @@ authRouter.post('/closing', (req, res) => {
   res.status(204).end();
 });
 
+// Passive validity check for background polling: unlike /me it does not slide the idle window,
+// so polling never keeps an abandoned session alive.
+authRouter.get(
+  '/session-check',
+  asyncHandler(async (req, res) => {
+    const session = readSession(req);
+    const user = session ? await prisma.user.findUnique({ where: { id: session.userId } }) : null;
+    if (!session || !user) throw unauthorized('Session expired, please sign in again');
+    if ((user.sessionId ?? null) !== session.sessionId) {
+      throw unauthorized('You were signed out because this account signed in on another device');
+    }
+    res.status(204).end();
+  }),
+);
+
 authRouter.get('/me', requireAuth, (req, res) => {
   res.json({ user: req.user });
 });
