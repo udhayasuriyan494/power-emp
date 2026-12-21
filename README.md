@@ -149,6 +149,16 @@ Then trigger a redeploy. Cookies are automatically `Secure` on Netlify, and the 
 
 Notes: the first request after idle can take a second or two (cold start); schema changes later are applied with `npm run db:prod:setup` again (`db push`, no data loss for additive changes).
 
+## Deploy to Vercel
+
+The same setup works on Vercel: the API runs as a **Vercel Function** ([`api/index.ts`](api/index.ts) exports the Express app) and [`vercel.json`](vercel.json) provides the build, the `/api/*` rewrite, the SPA fallback and cache headers. The database is the same hosted PostgreSQL as above.
+
+1. Create the tables and admin once with the steps 1–2 of the Netlify guide (`npm run db:prod:setup`, or `npm run db:prod:push` for tables only).
+2. *Add New → Project* on [vercel.com](https://vercel.com), import the repo and keep the root directory (settings come from `vercel.json`). Use Node.js 18.x or newer in *Settings → General*.
+3. Add the environment variables `DATABASE_URL` (pooled URL), `JWT_SECRET` and `COMPANY_NAME` under *Settings → Environment Variables*, then redeploy.
+
+Cookies are automatically `Secure` on Vercel (HTTPS). Check `https://<your-app>.vercel.app/api/health` after the first deploy.
+
 ## Self-hosting with PostgreSQL
 
 Not using Netlify? Point the app at Postgres yourself: in `server/prisma/schema.prisma` change `provider = "sqlite"` to `"postgresql"`, set `DATABASE_URL`, delete `server/prisma/migrations`, then `npm run db:migrate` and `npm run db:seed`. The schema avoids provider-specific features (enums are validated strings, dates are `YYYY-MM-DD` strings, money is `Int` paise), and employee search is made case-insensitive automatically on Postgres.

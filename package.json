@@ -19,6 +19,7 @@
     "db:reset": "npm run db:reset -w server",
     "build": "npm run build -w client",
     "build:netlify": "npm run db:pg:generate -w server && npm run build -w client",
+    "build:vercel": "npm run build:netlify",
     "db:prod:setup": "npm run db:pg:setup -w server",
     "db:prod:push": "npm run db:pg:push -w server",
     "start": "npm run start -w server",

@@ -6,7 +6,7 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 const isProduction = process.env.NODE_ENV === 'production';
 const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
 // Netlify sets NETLIFY (build) and NETLIFY_DEV / AWS_LAMBDA_FUNCTION_NAME (runtime)
-const isNetlify = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const isNetlify = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL);
 
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret && (isProduction || isNetlify)) {

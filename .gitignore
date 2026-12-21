@@ -6,6 +6,7 @@ dist/
 server/prisma/*.db
 server/prisma/schema.postgres.prisma
 .netlify/
+.vercel/
 coverage/
 *.log
 .DS_Store
