@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { isAdminRole, monthOf, monthRange, todayISO, type AdminDashboard, type DashboardResponse, type EmployeeDashboard, type MonthPayrollStatus } from '@ems/shared';
 import { prisma } from '../db';
 import { asyncHandler } from '../middleware/common';
-import { organizationScope, requireAuth, requireOrganization } from '../middleware/auth';
+import { filteredScope, organizationScope, requireAuth, requireOrganization } from '../middleware/auth';
 import { toEmployeeRef } from '../lib/serialize';
 
 export const dashboardRouter = Router();
@@ -20,7 +20,7 @@ dashboardRouter.get(
     const { year, month } = monthOf(today);
     const { from, to } = monthRange(year, month);
     const user = req.user!;
-    const scope = organizationScope(req);
+    const scope = filteredScope(req);
 
     if (isAdminRole(user.role)) {
       const [activeEmployees, todays, advances, payrolls] = await Promise.all([

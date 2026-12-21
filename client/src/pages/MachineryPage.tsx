@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { OrgFilter } from '../components/OrgFilter';
 import { ArrowLeft, FileText, Pencil, Plus, Printer, Search, Trash2, Wallet } from 'lucide-react';
 import {
   RENTAL_UNITS,
@@ -34,6 +35,7 @@ export function MachineryPage() {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [payment, setPayment] = useState('');
+  const [orgFilter, setOrgFilter] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [editing, setEditing] = useState<MachineryRentalDto | 'new' | null>(null);
@@ -44,8 +46,8 @@ export function MachineryPage() {
 
   const rangeInvalid = Boolean(from && to && from > to);
   const list = useQuery({
-    queryKey: ['machinery', { search: debouncedSearch, payment, from, to }],
-    queryFn: () => api.get<MachineryListResponse>('/machinery', { search: debouncedSearch, payment, from, to }),
+    queryKey: ['machinery', { search: debouncedSearch, payment, from, to, orgFilter }],
+    queryFn: () => api.get<MachineryListResponse>('/machinery', { search: debouncedSearch, payment, from, to, organizationId: orgFilter }),
     enabled: !rangeInvalid,
     placeholderData: (prev) => prev,
   });
@@ -66,7 +68,7 @@ export function MachineryPage() {
   const items = list.data?.items ?? [];
   const totals = list.data?.totals ?? { amountPaise: 0, paidPaise: 0, balancePaise: 0 };
   const bill = billId === null ? null : items.find((r) => r.id === billId) ?? null;
-  const filtered = Boolean(search || payment || from || to);
+  const filtered = Boolean(search || payment || from || to || orgFilter);
 
   if (bill) return <BillView rental={bill} onBack={() => setBillId(null)} />;
 
@@ -82,6 +84,7 @@ export function MachineryPage() {
         }
       />
 
+      <OrgFilter className="mb-3" value={orgFilter} onChange={setOrgFilter} />
       <div className="no-print mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="relative sm:col-span-2 lg:col-span-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />

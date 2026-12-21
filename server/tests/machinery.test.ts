@@ -59,6 +59,10 @@ describe('machinery rental', () => {
 
     expect((await admin.get('/api/machinery')).body.items).toHaveLength(1);
     expect((await nova.get('/api/machinery')).body.items).toHaveLength(2);
+    expect((await nova.get(`/api/machinery?organizationId=${other.id}`)).body.items).toHaveLength(1);
+    expect((await nova.get('/api/dashboard')).body.activeEmployees).toBeGreaterThanOrEqual(0);
+    // admins cannot widen their scope with the filter
+    expect((await admin.get(`/api/machinery?organizationId=${other.id}`)).body.items).toHaveLength(1);
     const fid = foreign.body.rental.id;
     expect((await admin.put(`/api/machinery/${fid}`).send(rental())).status).toBe(404);
     expect((await admin.post(`/api/machinery/${fid}/payments`).send({ amountPaise: 100 })).status).toBe(404);

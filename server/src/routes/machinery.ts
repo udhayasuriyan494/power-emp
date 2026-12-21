@@ -12,7 +12,7 @@ import {
 import { prisma } from '../db';
 import { badRequest, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { adminOnly, creationOrganizationId, organizationScope, requireAuth, requireOrganization } from '../middleware/auth';
+import { adminOnly, creationOrganizationId, filteredScope, organizationScope, requireAuth, requireOrganization } from '../middleware/auth';
 import { containsInsensitive } from '../lib/dialect';
 
 export const machineryRouter = Router();
@@ -53,7 +53,7 @@ machineryRouter.get(
     const q = parse(machineryListQuerySchema, req.query);
     if (q.from && q.to && q.from > q.to) throw badRequest('"from" must not be after "to"');
     const where: Prisma.MachineryRentalWhereInput = {
-      ...organizationScope(req),
+      ...filteredScope(req),
       ...(q.from || q.to ? { startDate: { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) } } : {}),
       ...(q.search
         ? { OR: [{ machine: containsInsensitive(q.search) }, { party: containsInsensitive(q.search) }, { billNo: containsInsensitive(q.search) }] }

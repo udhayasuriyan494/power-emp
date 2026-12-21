@@ -12,6 +12,7 @@ import {
   type EmployeeDto,
   type PaymentMode,
 } from '@ems/shared';
+import { OrgFilter } from '../components/OrgFilter';
 import { ApiError, api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatDate } from '../lib/format';
@@ -39,6 +40,7 @@ export function AdvancesPage() {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const [employeeId, setEmployeeId] = useState('');
+  const [orgFilter, setOrgFilter] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [editing, setEditing] = useState<AdvanceDto | 'new' | null>(null);
@@ -59,8 +61,8 @@ export function AdvancesPage() {
     enabled: isAdmin,
   });
   const list = useQuery({
-    queryKey: ['advances', { employeeId, from, to }],
-    queryFn: () => api.get<AdvanceListResponse>('/advances', { employeeId, from, to }),
+    queryKey: ['advances', { employeeId, from, to, orgFilter }],
+    queryFn: () => api.get<AdvanceListResponse>('/advances', { employeeId, from, to, organizationId: orgFilter }),
     placeholderData: (prev) => prev,
   });
 
@@ -79,7 +81,7 @@ export function AdvancesPage() {
   });
 
   const items = list.data?.items ?? [];
-  const filtered = Boolean(employeeId || from || to);
+  const filtered = Boolean(employeeId || from || to || orgFilter);
   const rangeInvalid = Boolean(from && to && from > to);
 
   return (
@@ -102,12 +104,13 @@ export function AdvancesPage() {
         }
       />
 
+      <OrgFilter className="mb-3" value={orgFilter} onChange={(v) => { setOrgFilter(v); setEmployeeId(''); }} />
       <div className="card mb-4 grid grid-cols-2 gap-3 p-3 sm:p-4 md:grid-cols-[1fr_1fr_1fr_auto] md:items-end">
         {isAdmin && (
           <div className="col-span-2 md:col-span-1">
             <SelectField label="Employee" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
               <option value="">All employees</option>
-              {(employees.data?.items ?? []).map((e) => (
+              {(employees.data?.items ?? []).filter((e) => !orgFilter || String(e.organization?.id) === orgFilter).map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.name} ({e.empCode}{isSuperNova && e.organization ? ` · ${e.organization.name}` : ''})
                 </option>
@@ -122,6 +125,7 @@ export function AdvancesPage() {
             className="btn btn-ghost col-span-2 md:col-span-1"
             onClick={() => {
               setEmployeeId('');
+              setOrgFilter('');
               setFrom('');
               setTo('');
             }}

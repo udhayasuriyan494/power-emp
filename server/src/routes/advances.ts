@@ -11,7 +11,7 @@ import {
 import { prisma } from '../db';
 import { badRequest, conflict, forbidden, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
-import { adminOnly, organizationScope, requireAuth, requireOrganization } from '../middleware/auth';
+import { adminOnly, filteredScope, organizationScope, requireAuth, requireOrganization } from '../middleware/auth';
 import { frozenChecker, isMonthFrozenFor } from '../lib/lock';
 import { toAdvanceDto, toEmployeeRef } from '../lib/serialize';
 
@@ -34,7 +34,7 @@ advancesRouter.get(
     if (q.from && q.to && q.from > q.to) throw badRequest('"from" must not be after "to"');
     const isAdmin = isAdminRole(req.user!.role);
     const employeeId = isAdmin ? q.employeeId : (req.user!.employeeId ?? -1);
-    const employee = organizationScope(req);
+    const employee = filteredScope(req);
 
     const where: Prisma.AdvanceWhereInput = {
       employee,

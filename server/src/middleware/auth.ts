@@ -111,6 +111,14 @@ export function organizationScope(req: Request): { organizationId?: number } {
   return { organizationId: req.user.organization.id };
 }
 
+// SuperNova may narrow list/summary views to one organization with ?organizationId=
+export function filteredScope(req: Request): { organizationId?: number } {
+  const scope = organizationScope(req);
+  const id = Number(req.query.organizationId);
+  if (req.user!.role === 'SUPERNOVA' && Number.isInteger(id) && id > 0) return { organizationId: id };
+  return scope;
+}
+
 export function requireOrganization(req: Request, _res: Response, next: NextFunction) {
   try {
     organizationScope(req);

@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { OrgFilter } from '../components/OrgFilter';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, Banknote, CalendarCheck, Receipt, Users, type LucideIcon } from 'lucide-react';
@@ -56,13 +57,14 @@ function StatCard({ label, icon: Icon, to, index, children, hint }: StatCardProp
 
 export function DashboardPage() {
   const { user } = useAuth();
-  const dash = useQuery({ queryKey: ['dashboard'], queryFn: () => api.get<DashboardResponse>('/dashboard') });
+  const [orgFilter, setOrgFilter] = useState('');
+  const dash = useQuery({ queryKey: ['dashboard', orgFilter], queryFn: () => api.get<DashboardResponse>('/dashboard', { organizationId: orgFilter }) });
   const first = user?.name.split(' ')[0] ?? '';
   const data = dash.data;
 
   return (
     <>
-      <PageHeader eyebrow={data ? formatDate(data.today) : 'Overview'} title={`${greeting()}, ${first}`} />
+      <PageHeader eyebrow={data ? formatDate(data.today) : 'Overview'} title={`${greeting()}, ${first}`} actions={<OrgFilter value={orgFilter} onChange={setOrgFilter} />} />
 
       {dash.isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" role="status" aria-live="polite">
