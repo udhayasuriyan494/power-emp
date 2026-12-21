@@ -10,7 +10,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, Eye, EyeOff, Inbox, Loader2, X } from 'lucide-react';
-import { monthLabel, paiseToInputValue, rupeesToPaise } from '@ems/shared';
+import { monthLabel, paiseToInputValue, rupeesToPaise, todayISO } from '@ems/shared';
 import { ApiError } from '../lib/api';
 
 /* ---------- Page structure ---------- */
@@ -385,6 +385,7 @@ export function MonthPicker({
   onChange: (v: { month: number; year: number }) => void;
 }) {
   const value = `${year}-${String(month).padStart(2, '0')}`;
+  const maxValue = todayISO().slice(0, 7);
   const shift = (delta: number) => {
     const idx = year * 12 + (month - 1) + delta;
     onChange({ year: Math.floor(idx / 12), month: (idx % 12) + 1 });
@@ -399,15 +400,16 @@ export function MonthPicker({
         <input
           type="month"
           value={value}
+          max={maxValue}
           onChange={(e) => {
             const [y, m] = e.target.value.split('-').map(Number);
-            if (y && m) onChange({ year: y, month: m });
+            if (y && m && e.target.value <= maxValue) onChange({ year: y, month: m });
           }}
           className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />
         <span className="pointer-events-none block min-w-[9.5rem] px-2 text-center font-display text-lg">{monthLabel(year, month)}</span>
       </label>
-      <button type="button" className="btn btn-ghost min-h-[40px] px-2.5" onClick={() => shift(1)} aria-label="Next month">
+      <button type="button" className="btn btn-ghost min-h-[40px] px-2.5" onClick={() => shift(1)} disabled={value >= maxValue} aria-label="Next month">
         <ChevronRight className="h-5 w-5" aria-hidden />
       </button>
     </div>
