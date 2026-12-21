@@ -1,21 +1,20 @@
-import { NavLink, Outlet } from 'react-router-dom';
-import { Banknote, CalendarCheck, LayoutDashboard, LogOut, Receipt, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Banknote, CalendarCheck, LayoutDashboard, LogOut, MoreHorizontal, Receipt, Sparkles, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../lib/auth';
-import { Avatar } from './ui';
+import { Avatar, Modal } from './ui';
 import { InstallBanner, InstallButton } from './InstallButton';
 
 interface NavItem {
   to: string;
   label: string;
-  /** Shorter label for the phone tab bar, where six tabs share the width */
-  short?: string;
   icon: LucideIcon;
   end?: boolean;
 }
 
 const ADMIN_NAV: NavItem[] = [
-  { to: '/', label: 'Dashboard', short: 'Home', icon: LayoutDashboard, end: true },
-  { to: '/employees', label: 'Employees', short: 'Staff', icon: Users },
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/employees', label: 'Employees', icon: Users },
   { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
   { to: '/advances', label: 'Advances', icon: Banknote },
   { to: '/payroll', label: 'Payroll', icon: Receipt },
@@ -42,9 +41,13 @@ function Brand() {
 
 export function Layout() {
   const { user, isAdmin, isSuperNova, logout } = useAuth();
+  const { pathname } = useLocation();
+  const [moreOpen, setMoreOpen] = useState(false);
   const nav = isAdmin ? ADMIN_NAV : EMPLOYEE_NAV;
-  // Desktop sidebar has room for the extra SuperNova entry; on phones it lives in the top bar
   const sidebarNav = isSuperNova ? [...nav, SUPERNOVA_ITEM] : nav;
+  // Phones: first four destinations stay in the tab bar, anything beyond goes under "More"
+  const [primaryNav, overflowNav] = [sidebarNav.slice(0, 4), sidebarNav.slice(4)];
+  const moreActive = overflowNav.some((i) => (i.end ? pathname === i.to : pathname === i.to || pathname.startsWith(`${i.to}/`)));
   const roleLabel = isSuperNova ? 'SuperNova' : isAdmin ? 'Administrator' : 'Employee';
 
   return (
@@ -99,15 +102,6 @@ export function Layout() {
           <Brand />
           <div className="flex items-center gap-1">
             <InstallButton label="Install" unlessBanner />
-            {isSuperNova && (
-              <NavLink
-                to="/supernova"
-                aria-label="SuperNova control center"
-                className={({ isActive }) => `btn btn-ghost min-h-[40px] p-2 ${isActive ? 'bg-brand-soft text-brand-strong' : ''}`}
-              >
-                <Sparkles className="h-5 w-5" />
-              </NavLink>
-            )}
             <button className="btn btn-ghost min-h-[40px] p-2" onClick={() => void logout()} aria-label="Sign out">
               <LogOut className="h-5 w-5" />
             </button>
@@ -120,39 +114,79 @@ export function Layout() {
         </main>
       </div>
 
-      {/* Mobile bottom tab bar */}
+      {/* Mobile bottom tab bar: four main tabs, the rest under "More" */}
       <nav
         className="no-print tabbar-pad fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur md:hidden"
         aria-label="Main"
       >
-        <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
-          {nav.map(({ to, label, short, icon: Icon, end }) => (
+        <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${primaryNav.length + (overflowNav.length ? 1 : 0)}, minmax(0, 1fr))` }}>
+          {primaryNav.map(({ to, label, icon: Icon, end }) => (
+            <li key={to}>
+              <NavLink to={to} end={end} className={({ isActive }) => `${TAB_CLASS} ${isActive ? 'text-brand-strong' : 'text-muted'}`}>
+                {({ isActive }) => <TabContent icon={Icon} label={label} active={isActive} />}
+              </NavLink>
+            </li>
+          ))}
+          {overflowNav.length > 0 && (
+            <li>
+              <button
+                type="button"
+                className={`${TAB_CLASS} w-full ${moreActive || moreOpen ? 'text-brand-strong' : 'text-muted'}`}
+                onClick={() => setMoreOpen(true)}
+                aria-haspopup="dialog"
+              >
+                <TabContent icon={MoreHorizontal} label="More" active={moreActive || moreOpen} />
+              </button>
+            </li>
+          )}
+        </ul>
+      </nav>
+
+      <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
+        <ul className="space-y-1">
+          {overflowNav.map(({ to, label, icon: Icon, end }) => (
             <li key={to}>
               <NavLink
                 to={to}
                 end={end}
+                onClick={() => setMoreOpen(false)}
                 className={({ isActive }) =>
-                  `flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-medium leading-tight transition-colors min-[380px]:text-[11px] ${
-                    isActive ? 'text-brand-strong' : 'text-muted'
+                  `flex min-h-[48px] items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
+                    isActive ? 'bg-brand-soft text-brand-strong' : 'hover:bg-sunken'
                   }`
                 }
               >
-                {({ isActive }) => (
-                  <>
-                    <span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${isActive ? 'bg-brand-soft' : ''}`}>
-                      <Icon className="h-5 w-5" aria-hidden />
-                    </span>
-                    <span className="max-w-full truncate" aria-hidden>
-                      {short ?? label}
-                    </span>
-                    <span className="sr-only">{label}</span>
-                  </>
-                )}
+                <Icon className="h-5 w-5" aria-hidden />
+                {label}
               </NavLink>
             </li>
           ))}
+          <li>
+            <button
+              type="button"
+              className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:bg-sunken"
+              onClick={() => void logout()}
+            >
+              <LogOut className="h-5 w-5" aria-hidden />
+              Sign out
+            </button>
+          </li>
         </ul>
-      </nav>
+      </Modal>
     </div>
+  );
+}
+
+const TAB_CLASS =
+  'flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] font-medium leading-tight transition-colors';
+
+function TabContent({ icon: Icon, label, active }: { icon: LucideIcon; label: string; active: boolean }) {
+  return (
+    <>
+      <span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${active ? 'bg-brand-soft' : ''}`}>
+        <Icon className="h-5 w-5" aria-hidden />
+      </span>
+      <span className="max-w-full truncate">{label}</span>
+    </>
   );
 }
