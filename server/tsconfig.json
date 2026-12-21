@@ -11,5 +11,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["src", "tests", "prisma", "vitest.config.ts", "../netlify/functions", "../api"]
+  "include": ["src", "tests", "prisma", "vitest.config.ts", "../netlify/functions"]
 }

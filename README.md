@@ -151,11 +151,11 @@ Notes: the first request after idle can take a second or two (cold start); schem
 
 ## Deploy to Vercel
 
-The same setup works on Vercel: the API runs as a **Vercel Function** ([`api/index.ts`](api/index.ts) exports the Express app) and [`vercel.json`](vercel.json) provides the build, the `/api/*` rewrite, the SPA fallback and cache headers. The database is the same hosted PostgreSQL as above.
+The same setup works on Vercel as one project with two [services](https://vercel.com/docs/services) (see [`vercel.json`](vercel.json)): `client` (the Vite app, public at `/`) and `server` (the Express API, entrypoint [`server/src/vercel.ts`](server/src/vercel.ts), public at `/api/*`). The browser calls the API on the same domain, so no service bindings are needed. The database is the same hosted PostgreSQL as above.
 
 1. Create the tables and admin once with the steps 1–2 of the Netlify guide (`npm run db:prod:setup`, or `npm run db:prod:push` for tables only).
 2. *Add New → Project* on [vercel.com](https://vercel.com), import the repo and keep the root directory (settings come from `vercel.json`). Use Node.js 18.x or newer in *Settings → General*.
-3. Add the environment variables `DATABASE_URL` (pooled URL), `JWT_SECRET` and `COMPANY_NAME` under *Settings → Environment Variables*, then redeploy.
+3. Add the environment variables `DATABASE_URL` (pooled URL), `JWT_SECRET` and `COMPANY_NAME` under *Settings → Environment Variables*, then redeploy. Locally, `vercel dev` runs both services.
 
 Cookies are automatically `Secure` on Vercel (HTTPS). Check `https://<your-app>.vercel.app/api/health` after the first deploy.
 
