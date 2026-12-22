@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
 import { useAuth } from './lib/auth';
 import { Layout } from './components/Layout';
 import { LoadingRows } from './components/ui';
@@ -37,26 +38,29 @@ function RequireAuth({ admin, superNova }: { admin?: boolean; superNova?: boolea
 
 export function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route element={<RequireAuth />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="/attendance" element={<AttendanceIndex />} />
-        <Route path="/attendance/monthly" element={<MonthlyAttendancePage />} />
-        <Route path="/advances" element={<AdvancesPage />} />
-        <Route path="/advances/ledger/:employeeId" element={<LedgerPage />} />
-        <Route path="/payroll" element={<PayrollPage />} />
-        <Route path="/payroll/:id/payslip" element={<PayslipPage />} />
-      </Route>
-      <Route element={<RequireAuth admin />}>
-        <Route path="/employees" element={<EmployeesPage />} />
-        <Route path="/expenses" element={<ExpensesPage />} />
-        <Route path="/machinery" element={<MachineryPage />} />
-      </Route>
-      <Route element={<RequireAuth superNova />}>
-        <Route path="/supernova" element={<SuperNovaPage />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<RequireAuth />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="/attendance" element={<AttendanceIndex />} />
+          <Route path="/attendance/monthly" element={<MonthlyAttendancePage />} />
+          <Route path="/advances" element={<AdvancesPage />} />
+          <Route path="/advances/ledger/:employeeId" element={<LedgerPage />} />
+          <Route path="/payroll" element={<PayrollPage />} />
+          <Route path="/payroll/:id/payslip" element={<PayslipPage />} />
+        </Route>
+        <Route element={<RequireAuth admin />}>
+          <Route path="/employees" element={<EmployeesPage />} />
+          <Route path="/expenses" element={<ExpensesPage />} />
+          <Route path="/machinery" element={<MachineryPage />} />
+        </Route>
+        <Route element={<RequireAuth superNova />}>
+          <Route path="/supernova" element={<SuperNovaPage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <Analytics />
+    </>
   );
 }
