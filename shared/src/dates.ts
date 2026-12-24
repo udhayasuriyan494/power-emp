@@ -20,6 +20,16 @@ export function todayISO(now: Date = new Date(), timeZone: string = APP_TIMEZONE
   }).format(now);
 }
 
+export function addDays(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** The end date is the last usable day; no end date means the subscription never expires. */
+export function isSubscriptionExpired(org: { subscriptionEndsAt?: string | null } | null | undefined, today = todayISO()): boolean {
+  return Boolean(org?.subscriptionEndsAt && org.subscriptionEndsAt < today);
+}
+
 export function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }

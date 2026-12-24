@@ -1,10 +1,10 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import type { Role, SessionUser } from '@ems/shared';
+import { isSubscriptionExpired, type Role, type SessionUser } from '@ems/shared';
 import type { User } from '@prisma/client';
 import { config } from '../config';
 import { prisma } from '../db';
-import { badRequest, forbidden, unauthorized } from '../errors';
+import { badRequest, forbidden, paymentRequired, unauthorized } from '../errors';
 
 export const AUTH_COOKIE = 'ems_token';
 
@@ -87,6 +87,16 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     // Slide the idle window forward
     res.cookie(AUTH_COOKIE, signToken(user.id, user.sessionId, session.sessionStart), cookieOptions());
     req.user = toSessionUser(user);
+    // Expired organizations are read-only. Enforced here so every current and future route is covered;
+    // /auth stays open so people can still manage their sign-in.
+    if (
+      user.role !== 'SUPERNOVA' &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+      req.baseUrl !== '/api/auth' &&
+      isSubscriptionExpired(user.organization)
+    ) {
+      throw paymentRequired('Your subscription has expired. You can view and export records, but not change them.');
+    }
     next();
   } catch (err) {
     next(err);

@@ -52,6 +52,7 @@ if (command === 'generate') {
   writePostgresSchema();
   prisma(['generate', ...schemaArg]);
   prisma(['db', 'execute', '--file', path.join(serverDir, 'prisma', 'upgrade-postgres-organizations.sql'), ...schemaArg]);
+  prisma(['db', 'execute', '--file', path.join(serverDir, 'prisma', 'upgrade-postgres-subscriptions.sql'), ...schemaArg]);
   prisma(['db', 'push', '--skip-generate', ...schemaArg]);
 
   // List the tables that now exist (names only)

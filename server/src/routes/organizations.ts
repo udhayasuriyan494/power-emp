@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { idSchema, organizationInputSchema } from '@ems/shared';
+import { addDays, idSchema, organizationInputSchema, subscriptionInputSchema, todayISO, TRIAL_DAYS } from '@ems/shared';
 import { prisma } from '../db';
 import { notFound } from '../errors';
 import { deleteEmployeeRecords, detachUsers } from '../lib/deletion';
@@ -20,6 +20,13 @@ organizationsRouter.get(
 organizationsRouter.put('/:id', asyncHandler(async (req, res) => {
   const id = parse(idSchema, req.params.id);
   const data = parse(organizationInputSchema, req.body);
+  if (!(await prisma.organization.findUnique({ where: { id } }))) throw notFound('Organization not found');
+  res.json({ organization: await prisma.organization.update({ where: { id }, data }) });
+}));
+
+organizationsRouter.put('/:id/subscription', asyncHandler(async (req, res) => {
+  const id = parse(idSchema, req.params.id);
+  const data = parse(subscriptionInputSchema, req.body);
   if (!(await prisma.organization.findUnique({ where: { id } }))) throw notFound('Organization not found');
   res.json({ organization: await prisma.organization.update({ where: { id }, data }) });
 }));
@@ -47,7 +54,7 @@ organizationsRouter.post(
   '/',
   asyncHandler(async (req, res) => {
     const data = parse(organizationInputSchema, req.body);
-    const organization = await prisma.organization.create({ data });
+    const organization = await prisma.organization.create({ data: { ...data, subscriptionEndsAt: addDays(todayISO(), TRIAL_DAYS) } });
     res.status(201).json({ organization });
   }),
 );

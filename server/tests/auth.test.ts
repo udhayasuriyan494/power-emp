@@ -38,6 +38,21 @@ describe('auth API', () => {
     expect(res.body).toHaveProperty('error');
   });
 
+  it('locks an email after repeated failures, until the window passes', async () => {
+    const attempt = (password: string) => request(app).post('/api/auth/login').send({ ...ADMIN, password });
+    for (let i = 0; i < 10; i++) expect((await attempt('wrong')).status).toBe(401);
+    expect((await attempt(ADMIN.password)).status).toBe(429);
+    await prisma.loginAttempt.updateMany({ data: { resetAt: new Date(Date.now() - 1000) } });
+    expect((await attempt(ADMIN.password)).status).toBe(200);
+  });
+
+  it('stops a copied token working after logout', async () => {
+    const login = await request(app).post('/api/auth/login').send(ADMIN);
+    const cookie = (login.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+    await request(app).post('/api/auth/logout').set('Cookie', cookie);
+    expect((await request(app).get('/api/auth/me').set('Cookie', cookie)).status).toBe(401);
+  });
+
   it('validates the login payload', async () => {
     const res = await request(app).post('/api/auth/login').send({ email: 'bad' });
     expect(res.status).toBe(400);

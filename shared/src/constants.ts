@@ -46,3 +46,7 @@ export type RentalUnit = (typeof RENTAL_UNITS)[number];
 export const FROZEN_PAYROLL_STATUSES: readonly PayrollStatus[] = ['LOCKED', 'PAID'];
 
 export const APP_TIMEZONE = 'Asia/Kolkata';
+
+export const PLANS = ['TRIAL', 'BASIC', 'PRO', 'BUSINESS'] as const;
+export type Plan = (typeof PLANS)[number];
+export const TRIAL_DAYS = 14;

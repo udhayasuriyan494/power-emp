@@ -80,6 +80,7 @@ The app ships a web manifest (with Mark Attendance / Add Advance shortcuts), mas
 - **Organizations and roles** — admins share records with other admins in the same organization. They cannot see or change another organization's employees, attendance, advances, payroll, sites or expenses. Employees are read-only and see only their own attendance, advances and finalised (locked/paid) payslips.
 - **SuperNova** — sees business records across all organizations and can create, edit and delete records, including locked attendance, advances and payroll. Choose an organization when creating an employee or site. SuperNova can also manage organizations and admin and employee logins. Deleting an organization permanently deletes its admins, employee logins, employees, attendance, advances, payroll, sites and expenses. Changing an admin's organization ends their session, and their previous records stay where they were created. The old global wipe is not available.
 - **Company expense** — Admin tab to log expenses (category, description, amount, date) against an organization **site**. The current site (last used on this device, else the first) is the default and any other site can be picked; add a site from the tab if the organization does not have one yet. Filter by site, category, date range and description search; the server calculates the total for the active filters. The seed adds a `Main Site` to Default Organization.
+- **Subscriptions** — SuperNova sets each organization's plan (Trial, Basic, Pro, Business), end date and active-employee limit from the SuperNova page; there is no online payment. New organizations get a 14-day trial (a blank end date never expires, a blank limit is unlimited). After the end date, admins and employees can still sign in and view records but cannot change them.
 - **Session security** — signing out happens automatically after **10 minutes of inactivity** (mouse, keyboard, touch, scroll or API calls; shared across tabs). The auth cookie is a session cookie (dropped when the browser closes) whose token slides forward on use and expires server-side after `IDLE_TIMEOUT_MINUTES` without requests, with a hard cap of `SESSION_MAX_HOURS`. Closing a tab sends a beacon to `POST /auth/closing`, which cuts the cookie to a 30-second grace period (a reload renews it; a closed tab lets it lapse). Signing out clears the cookie, session/local storage and redirects to the login page.
 
 ### Payroll rules
@@ -114,7 +115,7 @@ All routes are under `/api`. Errors return `{ "error": string, "details"?: … }
 | Machinery (Admin) | `GET/POST /machinery` · `PUT/DELETE /machinery/:id` · `POST /machinery/:id/payments` |
 | Dashboard | `GET /dashboard` |
 | Expenses (Admin) | `GET /sites` · `POST /sites` · `GET /expenses?siteId=&category=&from=&to=&search=` (returns `items` + `totalPaise`) · `POST /expenses` · `PUT/DELETE /expenses/:id` |
-| SuperNova only | `GET/POST /organizations` · `PUT/DELETE /organizations/:id` · `GET/POST /admins` · `PUT/DELETE /admins/:id` · `DELETE /employees/:id` · `DELETE /employees/:id/account` · `DELETE /attendance/:employeeId/:date` · `DELETE /payroll/:id` · `POST /payroll/:id/recalculate` · `PUT/DELETE /sites/:id` |
+| SuperNova only | `GET/POST /organizations` · `PUT/DELETE /organizations/:id` · `PUT /organizations/:id/subscription` · `GET/POST /admins` · `PUT/DELETE /admins/:id` · `DELETE /employees/:id` · `DELETE /employees/:id/account` · `DELETE /attendance/:employeeId/:date` · `DELETE /payroll/:id` · `POST /payroll/:id/recalculate` · `PUT/DELETE /sites/:id` |
 
 ### Upgrading an existing database
 
@@ -122,6 +123,7 @@ Back up the database and stop the old app before migrating. Existing admins, emp
 
 - **SQLite:** run `npm run db:migrate` (`npm run db:deploy -w server` for a non-development SQLite installation).
 - **PostgreSQL:** test on a non-production branch first, then run `npm run db:prod:push` with the direct `DATABASE_URL` before deploying the new app. The command backfills existing data before Prisma applies the schema. Pay cycles and Machinery Rental also need [`upgrade-postgres-pay-cycles-machinery.sql`](server/prisma/upgrade-postgres-pay-cycles-machinery.sql) (idempotent) run on the database.
+- **Subscriptions:** the upgrade gives every existing organization a 14-day trial. After that it is read-only until SuperNova changes or clears its end date.
 
 ## Deploy to Netlify
 
@@ -144,7 +146,7 @@ npm run db:prod:setup
 
 (macOS/Linux: `DATABASE_URL=... SEED_ADMIN_ONLY=true ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run db:prod:setup`.) This derives `server/prisma/schema.postgres.prisma` from the SQLite schema, runs `prisma db push`, seeds the admin, and restores your local SQLite client afterwards.
 
-To create or reset the **SuperNova** login, also set `SUPERNOVA_EMAIL` and `SUPERNOVA_PASSWORD` before running the same command (an existing account's password is replaced). Without them, no SuperNova is created in production. Always pass `ADMIN_EMAIL`/`ADMIN_PASSWORD` too, so the seed doesn't add the default demo admin.
+To create or reset the **SuperNova** login, also set `SUPERNOVA_EMAIL` and `SUPERNOVA_PASSWORD` before running the same command (an existing account's password is replaced). Without them, no SuperNova is created in production. Always pass `ADMIN_EMAIL`/`ADMIN_PASSWORD` too: there is no default admin password for a real database, so the seed stops without one.
 
 **3. Deploy.** Push the repo to GitHub and use *Add new site → Import from Git* on Netlify (build settings come from `netlify.toml`), or use the CLI (needs Node 18+): `npx netlify-cli deploy --build --prod`.
 
@@ -177,5 +179,6 @@ Not using Netlify? The PostgreSQL setup commands above also work with another ho
 ## Notes
 
 - Dates and "today" use the `Asia/Kolkata` timezone (`APP_TIMEZONE` in `shared/src/constants.ts`).
-- Login is rate-limited; helmet sets security headers; CSV export neutralises spreadsheet formulas.
+- Login is rate-limited per IP, and 10 failed passwords for one email block that email for 15 minutes (stored in the database, so it works across serverless instances). helmet sets security headers, [`vercel.json`](vercel.json) and [`netlify.toml`](netlify.toml) set a Content-Security-Policy for the static pages, and CSV export neutralises spreadsheet formulas.
+- In production the login cookie is `Secure` by default. To self-host a production build over plain HTTP (not recommended), set `COOKIE_SECURE="false"`.
 - Versions are pinned for Node 16 compatibility (Prisma 4.16, Vite 4, Vitest 0.34). On a newer Node you can upgrade them.

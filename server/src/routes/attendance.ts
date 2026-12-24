@@ -113,18 +113,18 @@ attendanceRouter.post(
       ),
     );
 
-    attendanceRouter.delete(
-      '/:employeeId/:date',
-      superOnly,
-      asyncHandler(async (req, res) => {
-        const employeeId = parse(idSchema, req.params.employeeId);
-        const date = parse(isoDateSchema, req.params.date);
-        const deleted = await prisma.attendance.deleteMany({ where: { employeeId, date } });
-        if (!deleted.count) throw notFound('Attendance not found');
-        res.json({ ok: true });
-      }),
-    );
-
     res.json({ saved: ids.length, date });
+  }),
+);
+
+attendanceRouter.delete(
+  '/:employeeId/:date',
+  superOnly,
+  asyncHandler(async (req, res) => {
+    const employeeId = parse(idSchema, req.params.employeeId);
+    const date = parse(isoDateSchema, req.params.date);
+    const deleted = await prisma.attendance.deleteMany({ where: { employeeId, date } });
+    if (!deleted.count) throw notFound('Attendance not found');
+    res.json({ ok: true });
   }),
 );

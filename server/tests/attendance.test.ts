@@ -3,7 +3,7 @@ import request from 'supertest';
 import { addDays } from './dates';
 import { prisma } from '../src/db';
 import { todayISO } from '@ems/shared';
-import { ADMIN, EMP_USER, app, createAdmin, createEmployee, createEmployeeUser, loginAgent, resetDb, seedAttendance } from './helpers';
+import { ADMIN, EMP_USER, SUPER, app, createAdmin, createEmployee, createEmployeeUser, createSuperNova, loginAgent, resetDb, seedAttendance } from './helpers';
 
 const today = todayISO();
 
@@ -33,6 +33,15 @@ describe('attendance API', () => {
     const day = await agent.get(`/api/attendance?date=${today}`);
     const statuses = Object.fromEntries(day.body.records.map((r: { employeeId: number; status: string }) => [r.employeeId, r.status]));
     expect(statuses).toEqual({ [a.id]: 'PRESENT', [b.id]: 'HALF_DAY' });
+  });
+
+  it('lets SuperNova delete a mark, and nobody else', async () => {
+    await createSuperNova();
+    const e = await createEmployee();
+    await seedAttendance([{ employeeId: e.id, date: '2026-03-02', status: 'PRESENT' }]);
+    const url = `/api/attendance/${e.id}/2026-03-02`;
+    expect((await (await loginAgent(ADMIN)).delete(url)).status).toBe(403);
+    expect((await (await loginAgent(SUPER)).delete(url)).status).toBe(200);
   });
 
   it('blocks future dates', async () => {

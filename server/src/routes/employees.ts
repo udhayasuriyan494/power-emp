@@ -16,6 +16,7 @@ import { adminOnly, creationOrganizationId, organizationScope, requireAuth, supe
 import { deleteEmployeeRecords, detachUsers } from '../lib/deletion';
 import { toEmployeeDto } from '../lib/serialize';
 import { containsInsensitive } from '../lib/dialect';
+import { assertEmployeeSeat } from '../lib/subscription';
 
 export const employeesRouter = Router();
 employeesRouter.use(requireAuth, adminOnly);
@@ -59,9 +60,10 @@ employeesRouter.post(
     // Retry if two admins create an employee at the same instant and codes collide.
     for (let attempt = 0; ; attempt++) {
       try {
-        const employee = await prisma.$transaction(async (tx) =>
-          tx.employee.create({ data: { ...data, organizationId, empCode: await nextEmpCode(tx, organizationId) }, include: { organization: true } }),
-        );
+        const employee = await prisma.$transaction(async (tx) => {
+          if (data.status === 'ACTIVE') await assertEmployeeSeat(tx, req.user!, organizationId);
+          return tx.employee.create({ data: { ...data, organizationId, empCode: await nextEmpCode(tx, organizationId) }, include: { organization: true } });
+        });
         return res.status(201).json({ employee: toEmployeeDto(employee, false) });
       } catch (err) {
         const isCodeClash = err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
@@ -103,7 +105,10 @@ employeesRouter.patch(
     const { status } = parse(employeeStatusSchema, req.body);
     const existing = await prisma.employee.findFirst({ where: { id, ...organizationScope(req) } });
     if (!existing) throw notFound('Employee not found');
-    const employee = await prisma.employee.update({ where: { id }, data: { status } });
+    const employee = await prisma.$transaction(async (tx) => {
+      if (status === 'ACTIVE' && existing.status !== 'ACTIVE') await assertEmployeeSeat(tx, req.user!, existing.organizationId);
+      return tx.employee.update({ where: { id }, data: { status } });
+    });
     res.json({ employee: toEmployeeDto(employee) });
   }),
 );

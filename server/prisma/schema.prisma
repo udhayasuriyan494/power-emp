@@ -18,6 +18,9 @@ model Organization {
   id        Int        @id @default(autoincrement())
   name      String     @unique
   contact   String? // phone / address printed on bills
+  plan               String  @default("TRIAL") // see PLANS in @ems/shared
+  subscriptionEndsAt String? // last usable day, YYYY-MM-DD; null = never expires
+  employeeLimit      Int? // max ACTIVE employees; null = unlimited
   users     User[]
   employees Employee[]
   sites     Site[]
@@ -42,6 +45,13 @@ model User {
   expenses     Expense[]
 
   @@index([organizationId])
+}
+
+// Failed sign-ins per email, kept in the database so the limit holds across serverless instances
+model LoginAttempt {
+  email    String   @id
+  failures Int
+  resetAt  DateTime
 }
 
 model Employee {

@@ -5,6 +5,7 @@ import {
   EXPENSE_CATEGORIES,
   PAY_CYCLE_DAYS,
   PAYMENT_MODES,
+  PLANS,
   RENTAL_UNITS,
 } from './constants';
 import { isValidISODate, todayISO } from './dates';
@@ -142,6 +143,13 @@ export const organizationInputSchema = z.object({
     contact: z.string().trim().max(300).optional().transform((v) => v || null),
 });
 export type SiteInput = z.infer<typeof siteInputSchema>;
+
+export const subscriptionInputSchema = z.object({
+  plan: z.enum(PLANS),
+  subscriptionEndsAt: isoDateSchema.nullable(),
+  employeeLimit: z.number().int().positive('Employee limit must be at least 1').max(100000).nullable(),
+});
+export type SubscriptionInput = z.infer<typeof subscriptionInputSchema>;
 
 export const expenseInputSchema = z.object({
   siteId: z.number({ required_error: 'Site is required', invalid_type_error: 'Site is required' }).int().positive(),

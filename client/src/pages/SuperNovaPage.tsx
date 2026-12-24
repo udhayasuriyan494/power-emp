@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { organizationInputSchema, type OrganizationDto } from '@ems/shared';
+import { isSubscriptionExpired, organizationInputSchema, type OrganizationDto } from '@ems/shared';
 import { ApiError, api } from '../lib/api';
 import { useToast } from '../lib/toast';
-import { ConfirmDialog, ErrorState, LoadingRows, PageHeader, Spinner, TextField } from '../components/ui';
+import { ConfirmDialog, ErrorState, LoadingRows, Modal, PageHeader, Spinner, TextField } from '../components/ui';
 import { AdminManagement } from './AdminManagement';
+import { SubscriptionForm } from './SubscriptionForm';
+import { subscriptionSummary } from '../lib/format';
 
 export function SuperNovaPage() {
   const toast = useToast();
@@ -15,6 +17,7 @@ export function SuperNovaPage() {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<OrganizationDto | null>(null);
   const [deleting, setDeleting] = useState<OrganizationDto | null>(null);
+  const [subscribing, setSubscribing] = useState<OrganizationDto | null>(null);
   const organizations = useQuery({
     queryKey: ['organizations'],
     queryFn: () => api.get<{ items: OrganizationDto[] }>('/organizations'),
@@ -75,9 +78,13 @@ export function SuperNovaPage() {
           <ErrorState error={organizations.error} onRetry={() => void organizations.refetch()} />
         ) : items.length ? (
           <ul className="divide-y divide-line">
-            {items.map((organization) => <li key={organization.id} className="flex items-center justify-between gap-2 py-2">
-              <span>{organization.name}{organization.contact && <span className="block text-xs text-muted">{organization.contact}</span>}</span>
+            {items.map((organization) => <li key={organization.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span>
+                {organization.name}{organization.contact && <span className="block text-xs text-muted">{organization.contact}</span>}
+                <span className={`block text-xs ${isSubscriptionExpired(organization) ? 'text-absent' : 'text-muted'}`}>{subscriptionSummary(organization)}</span>
+              </span>
               <span className="flex gap-2">
+                <button className="btn btn-ghost btn-sm" onClick={() => setSubscribing(organization)}>Subscription</button>
                 <button className="btn btn-ghost btn-sm" onClick={() => { setEditing(organization); setName(organization.name); setContact(organization.contact ?? ''); setError(''); }}>Edit</button>
                 <button className="btn btn-ghost btn-sm text-absent" onClick={() => setDeleting(organization)}>Delete</button>
               </span>
@@ -88,6 +95,9 @@ export function SuperNovaPage() {
         )}
       </section>
       <AdminManagement organizations={items} />
+      <Modal open={subscribing !== null} onClose={() => setSubscribing(null)} title="Subscription" description={subscribing?.name}>
+        {subscribing !== null && <SubscriptionForm organization={subscribing} onDone={() => setSubscribing(null)} />}
+      </Modal>
       <ConfirmDialog open={deleting !== null} title="Delete organization permanently?" message={`Deleting ${deleting?.name} permanently removes its admins, employee logins, employees, attendance, advances, payroll, sites and expenses, including locked records. This cannot be undone.`} confirmLabel="Delete organization and records" danger busy={remove.isPending} onConfirm={() => deleting && remove.mutate(deleting)} onClose={() => setDeleting(null)} />
     </>
   );

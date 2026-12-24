@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth';
 import { Avatar, ConfirmDialog, Modal } from './ui';
 import { AccountForm } from './AccountForm';
 import { InstallBanner, InstallButton } from './InstallButton';
+import { SubscriptionBanner } from './SubscriptionBanner';
 
 interface NavItem {
   to: string;
@@ -151,6 +152,7 @@ export function Layout() {
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pb-[calc(7rem+var(--badge-offset,0px))] pt-6 outline-none md:px-8 md:pb-12 md:pt-10">
           <InstallBanner className="mb-5 md:hidden" />
           {user?.organization && <p className="mb-3 text-sm text-muted md:hidden print:hidden">{user.organization.name}</p>}
+          <SubscriptionBanner />
           <Outlet />
         </main>
       </div>

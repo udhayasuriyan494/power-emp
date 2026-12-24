@@ -25,8 +25,8 @@ export const config = {
   sessionMaxHours: Number(process.env.SESSION_MAX_HOURS ?? 8),
   // Lifetime left on the cookie when the page reports it is closing; a reload renews it, a closed tab lets it lapse
   closeGraceSeconds: 30,
-  // Netlify is always HTTPS, so cookies are Secure there unless explicitly disabled
-  cookieSecure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : isNetlify,
+  // Cookies are Secure in production and on serverless hosts unless explicitly disabled
+  cookieSecure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : isProduction || isNetlify,
   companyName: process.env.COMPANY_NAME ?? 'Your Company',
   clientDist: path.resolve(__dirname, '../../client/dist'),
 };

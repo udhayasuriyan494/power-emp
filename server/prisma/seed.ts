@@ -14,9 +14,10 @@ import '../src/config';
 const prisma = new PrismaClient();
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL ?? 'admin@company.com').toLowerCase();
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'Admin@123';
-// Set SEED_ADMIN_ONLY=true for a real deployment: creates just the admin, no demo data
-const ADMIN_ONLY = process.env.SEED_ADMIN_ONLY === 'true';
+// Real deployments (SEED_ADMIN_ONLY=true, or any PostgreSQL database) get just the admin, with no demo data
+const ADMIN_ONLY = process.env.SEED_ADMIN_ONLY === 'true' || /^postgres(ql)?:/i.test(process.env.DATABASE_URL ?? '');
+// The demo password is public, so it is never used for a real deployment
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || (ADMIN_ONLY ? '' : 'Admin@123');
 // SuperNova (top role). Real deployments must pass SUPERNOVA_EMAIL / SUPERNOVA_PASSWORD;
 // the demo login below is only created for local development seeds.
 const SUPERNOVA_EMAIL = (process.env.SUPERNOVA_EMAIL ?? (ADMIN_ONLY ? '' : 'supernova@company.com')).toLowerCase();
@@ -40,6 +41,7 @@ function statusFor(employeeIndex: number, day: number): AttendanceStatus {
 }
 
 async function main() {
+  if (!ADMIN_PASSWORD) throw new Error('Set ADMIN_PASSWORD to seed a real deployment');
   const { id: organizationId } = await prisma.organization.upsert({
     where: { name: DEFAULT_ORGANIZATION_NAME }, update: {}, create: { name: DEFAULT_ORGANIZATION_NAME },
   });

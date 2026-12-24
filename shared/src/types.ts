@@ -53,6 +53,9 @@ export interface OrganizationDto {
   id: number;
   name: string;
   contact?: string | null;
+  plan?: string;
+  subscriptionEndsAt?: string | null;
+  employeeLimit?: number | null;
 }
 
 export interface AdminDto {

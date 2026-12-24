@@ -10,7 +10,7 @@ import {
   type RentalUnit,
 } from '@ems/shared';
 import { prisma } from '../db';
-import { badRequest, notFound } from '../errors';
+import { badRequest, conflict, notFound } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
 import { adminOnly, creationOrganizationId, filteredScope, organizationScope, requireAuth, requireOrganization } from '../middleware/auth';
 import { containsInsensitive } from '../lib/dialect';
@@ -45,6 +45,16 @@ async function nextBillNo(tx: Prisma.TransactionClient, organizationId: number):
   const last = await tx.machineryRental.findFirst({ where: { organizationId }, orderBy: { id: 'desc' }, select: { billNo: true } });
   const n = last ? Number(last.billNo.replace(/\D/g, '')) || 0 : 0;
   return `MR-${String(n + 1).padStart(4, '0')}`;
+}
+
+// The balance checks are only valid if the amounts they read are still current when we write
+async function updateIfUnchanged(
+  { id, amountPaise, paidPaise }: { id: number; amountPaise: number; paidPaise: number },
+  data: Prisma.MachineryRentalUpdateManyMutationInput,
+): Promise<Row> {
+  const { count } = await prisma.machineryRental.updateMany({ where: { id, amountPaise, paidPaise }, data });
+  if (!count) throw conflict('This bill was changed by someone else. Reload and try again.');
+  return prisma.machineryRental.findUniqueOrThrow({ where: { id }, include });
 }
 
 machineryRouter.get(
@@ -106,8 +116,7 @@ machineryRouter.put(
     if (!existing) throw notFound('Rental not found');
     const amountPaise = Math.round(input.quantity * input.ratePaise);
     if (existing.paidPaise > amountPaise) throw badRequest('Bill amount cannot be lower than the payments already received');
-    const updated = await prisma.machineryRental.update({ where: { id }, data: { ...input, amountPaise }, include });
-    res.json({ rental: toDto(updated) });
+    res.json({ rental: toDto(await updateIfUnchanged(existing, { ...input, amountPaise })) });
   }),
 );
 
@@ -119,8 +128,7 @@ machineryRouter.post(
     const existing = await prisma.machineryRental.findFirst({ where: { id, ...organizationScope(req) } });
     if (!existing) throw notFound('Rental not found');
     if (existing.paidPaise + amountPaise > existing.amountPaise) throw badRequest('Payment exceeds the balance due');
-    const updated = await prisma.machineryRental.update({ where: { id }, data: { paidPaise: { increment: amountPaise } }, include });
-    res.json({ rental: toDto(updated) });
+    res.json({ rental: toDto(await updateIfUnchanged(existing, { paidPaise: existing.paidPaise + amountPaise })) });
   }),
 );
 

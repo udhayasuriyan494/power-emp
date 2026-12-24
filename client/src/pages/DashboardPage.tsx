@@ -6,7 +6,7 @@ import { ArrowUpRight, Banknote, CalendarCheck, Receipt, Users, type LucideIcon 
 import { formatINR, monthLabel, type AdminDashboard, type DashboardResponse, type EmployeeDashboard } from '@ems/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { formatDate, formatDays } from '../lib/format';
+import { formatDate, formatDays, subscriptionSummary } from '../lib/format';
 import { ErrorState, PageHeader, Skeleton, StatusChip } from '../components/ui';
 
 function greeting() {
@@ -85,9 +85,11 @@ export function DashboardPage() {
 }
 
 function AdminView({ data }: { data: AdminDashboard }) {
+  const { user } = useAuth();
   const monthName = monthLabel(data.year, data.month);
   return (
     <>
+      {user?.organization && <p className="mb-3 text-sm text-muted">{subscriptionSummary(user.organization)}</p>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard index={0} label="Active employees" icon={Users} to="/employees">
           {data.activeEmployees}

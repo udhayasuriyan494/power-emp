@@ -20,6 +20,8 @@ export async function resetDb() {
   await prisma.user.deleteMany();
   await prisma.employee.deleteMany();
   await prisma.organization.deleteMany({ where: { id: { not: DEFAULT_ORG_ID } } });
+  await prisma.organization.updateMany({ data: { plan: 'TRIAL', subscriptionEndsAt: null, employeeLimit: null } });
+  await prisma.loginAttempt.deleteMany();
 }
 
 export async function createAdmin() {

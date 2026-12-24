@@ -7,6 +7,7 @@ import { prisma } from '../db';
 import { config } from '../config';
 import { badRequest, conflict, forbidden, unauthorized } from '../errors';
 import { asyncHandler, parse } from '../middleware/common';
+import { clearLoginAttempts, countLoginAttempt } from '../lib/loginAttempts';
 import { AUTH_COOKIE, cookieOptions, readSession, requireAuth, requireRole, signToken, toSessionUser } from '../middleware/auth';
 
 export const authRouter = Router();
@@ -29,9 +30,11 @@ authRouter.post(
   loginLimiter,
   asyncHandler(async (req, res) => {
     const { email, password } = parse(loginSchema, req.body);
+    await countLoginAttempt(email);
     const user = await prisma.user.findUnique({ where: { email },     include: { organization: true, employee: { select: { status: true } } } });
     const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
     if (!user || !ok) throw unauthorized('Invalid email or password');
+    await clearLoginAttempts(email);
         if (user.employee?.status === 'INACTIVE') throw forbidden('Your account is inactive. Please contact your administrator.');
     // A new sign-in replaces the previous one: older devices fail their next request
     const sessionId = randomUUID();
@@ -41,10 +44,18 @@ authRouter.post(
   }),
 );
 
-authRouter.post('/logout', (_req, res) => {
-  res.clearCookie(AUTH_COOKIE, cookieOptions());
-  res.json({ ok: true });
-});
+authRouter.post(
+  '/logout',
+  asyncHandler(async (req, res) => {
+    const session = readSession(req);
+    // Retire the session id so a copied token stops working; a newer sign-in elsewhere is left alone
+    if (session) {
+      await prisma.user.updateMany({ where: { id: session.userId, sessionId: session.sessionId }, data: { sessionId: randomUUID() } });
+    }
+    res.clearCookie(AUTH_COOKIE, cookieOptions());
+    res.json({ ok: true });
+  }),
+);
 
 // Sent via sendBeacon when the page is being closed or reloaded. The cookie is cut down to a short
 // grace period: a reload renews it on the first request, a closed tab lets it lapse.

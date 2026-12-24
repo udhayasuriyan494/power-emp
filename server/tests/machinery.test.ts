@@ -43,6 +43,14 @@ describe('machinery rental', () => {
     expect((await admin.delete(`/api/machinery/${id}`)).status).toBe(200);
   });
 
+  it('never overpays a bill when payments arrive at the same time', async () => {
+    const { body } = await admin.post('/api/machinery').send(rental());
+    const pay = () => admin.post(`/api/machinery/${body.rental.id}/payments`).send({ amountPaise: 900000 });
+    const results = await Promise.all([pay(), pay(), pay()]);
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+    expect((await admin.get('/api/machinery')).body.totals.paidPaise).toBe(900000);
+  });
+
   it('rejects bad input', async () => {
     expect((await admin.post('/api/machinery').send(rental({ unit: 'WEEK' }))).status).toBe(400);
     expect((await admin.post('/api/machinery').send(rental({ quantity: 0 }))).status).toBe(400);
