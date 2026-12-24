@@ -2,13 +2,13 @@ import { addDays, isSubscriptionExpired, todayISO } from '@ems/shared';
 import { useAuth } from '../lib/auth';
 import { formatDate } from '../lib/format';
 
-/** Warns admins a week ahead, and tells everyone in an expired organization why changes are refused. */
+/** Shown to organization admins only: from a week before expiry, and while expired. */
 export function SubscriptionBanner() {
   const { user, isAdmin, isSuperNova } = useAuth();
   const endsAt = user?.organization?.subscriptionEndsAt;
-  if (!endsAt || isSuperNova) return null;
+  if (!endsAt || !isAdmin || isSuperNova) return null;
   const expired = isSubscriptionExpired(user.organization);
-  if (!expired && (!isAdmin || endsAt > addDays(todayISO(), 7))) return null;
+  if (!expired && endsAt > addDays(todayISO(), 7)) return null;
   return (
     <div role="status" className={`no-print mb-5 rounded-xl px-4 py-3 text-sm font-medium ${expired ? 'bg-absent-soft text-absent' : 'bg-brand-soft text-brand-strong'}`}>
       {expired
